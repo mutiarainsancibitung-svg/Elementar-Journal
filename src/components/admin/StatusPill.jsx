@@ -20,9 +20,12 @@ export default function StatusPill({ value }) {
 
   return (
     <span
-      className={`inline-flex items-center whitespace-nowrap rounded-lg border px-2.5 py-1 text-[11px] font-bold ${cls}`}
+      className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg border px-2.5 py-1 text-[11px] font-bold ${cls}`}
     >
-      {text}
+      {text === 'Menunggu Proses' && (
+        <span className="h-2 w-2 animate-pulse rounded-sm bg-amber-500" />
+      )}
+      <span>{text}</span>
     </span>
   );
 }

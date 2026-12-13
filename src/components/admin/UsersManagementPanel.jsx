@@ -1,0 +1,445 @@
+import React, { useCallback, useEffect, useState } from 'react';
+import { motion } from 'framer-motion';
+import {
+  KeyRound,
+  Power,
+  RefreshCw,
+  ShieldCheck,
+  Trash2,
+  UserCheck,
+  UserPlus,
+  Users
+} from 'lucide-react';
+import { callGas } from '../../config/api';
+import StatusAlert from '../common/StatusAlert';
+
+export default function UsersManagementPanel({ token }) {
+  const [users, setUsers] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [busyId, setBusyId] = useState('');
+  const [creating, setCreating] = useState(false);
+  const [notice, setNotice] = useState({ type: '', message: '' });
+
+  const [newUser, setNewUser] = useState({
+    username: '',
+    name: '',
+    role: 'Verifikator',
+    password: ''
+  });
+
+  const [resetTarget, setResetTarget] = useState(null);
+  const [resetPassword, setResetPassword] = useState('');
+  const [confirmDeleteId, setConfirmDeleteId] = useState('');
+
+  const loadUsers = useCallback(async () => {
+    setLoading(true);
+    try {
+      const data = await callGas('adminListUsers', { token });
+      setUsers(data?.users || []);
+    } catch (err) {
+      setNotice({ type: 'error', message: err.message });
+    } finally {
+      setLoading(false);
+    }
+  }, [token]);
+
+  useEffect(() => {
+    loadUsers();
+  }, [loadUsers]);
+
+  async function handleCreateUser(e) {
+    e.preventDefault();
+    setNotice({ type: '', message: '' });
+    setCreating(true);
+    try {
+      const res = await callGas('adminCreateUser', { token, user: newUser });
+      setNotice({ type: 'success', message: res.message || 'Akun berhasil dibuat.' });
+      setNewUser({ username: '', name: '', role: 'Verifikator', password: '' });
+      await loadUsers();
+    } catch (err) {
+      setNotice({ type: 'error', message: err.message });
+    } finally {
+      setCreating(false);
+    }
+  }
+
+  async function handleToggleStatus(user) {
+    const nextStatus = user.status === 'Aktif' ? 'Nonaktif' : 'Aktif';
+    setBusyId(user.id);
+    setNotice({ type: '', message: '' });
+    try {
+      const res = await callGas('adminUpdateUser', {
+        token,
+        userId: user.id,
+        updates: { status: nextStatus }
+      });
+      setNotice({ type: 'success', message: res.message });
+      await loadUsers();
+    } catch (err) {
+      setNotice({ type: 'error', message: err.message });
+    } finally {
+      setBusyId('');
+    }
+  }
+
+  async function handleChangeRole(user, nextRole) {
+    setBusyId(user.id);
+    setNotice({ type: '', message: '' });
+    try {
+      const res = await callGas('adminUpdateUser', {
+        token,
+        userId: user.id,
+        updates: { role: nextRole }
+      });
+      setNotice({ type: 'success', message: res.message });
+      await loadUsers();
+    } catch (err) {
+      setNotice({ type: 'error', message: err.message });
+    } finally {
+      setBusyId('');
+    }
+  }
+
+  async function handleSubmitResetPassword(e) {
+    e.preventDefault();
+    if (!resetTarget) return;
+    setBusyId(resetTarget.id);
+    setNotice({ type: '', message: '' });
+    try {
+      const res = await callGas('adminUpdateUser', {
+        token,
+        userId: resetTarget.id,
+        updates: { password: resetPassword }
+      });
+      setNotice({
+        type: 'success',
+        message: `Password untuk ${resetTarget.username} berhasil diperbarui.` || res.message
+      });
+      setResetTarget(null);
+      setResetPassword('');
+    } catch (err) {
+      setNotice({ type: 'error', message: err.message });
+    } finally {
+      setBusyId('');
+    }
+  }
+
+  async function handleDeleteUser(user) {
+    setBusyId(user.id);
+    setNotice({ type: '', message: '' });
+    try {
+      const res = await callGas('adminDeleteUser', { token, userId: user.id });
+      setConfirmDeleteId('');
+      setNotice({ type: 'success', message: res.message });
+      await loadUsers();
+    } catch (err) {
+      setNotice({ type: 'error', message: err.message });
+    } finally {
+      setBusyId('');
+    }
+  }
+
+  return (
+    <motion.div
+      initial={{ opacity: 0, y: 10 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.25 }}
+      className="space-y-5"
+    >
+      {notice.message && (
+        <StatusAlert variant={notice.type === 'success' ? 'success' : 'error'}>
+          {notice.message}
+        </StatusAlert>
+      )}
+
+      {/* Form Tambah Pengguna */}
+      <section className="rounded-2xl border border-slate-200/90 bg-white/95 p-5 shadow-soft sm:p-6">
+        <div className="mb-4 flex items-center gap-3">
+          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-blue-50 text-elementar-blue">
+            <UserPlus className="h-5 w-5" />
+          </div>
+          <div>
+            <h3 className="text-base font-extrabold text-elementar-navy">
+              Buat Akun Verifikator / Superadmin Baru
+            </h3>
+            <p className="text-xs text-slate-500">
+              Akun tersimpan terenkripsi pada sheet <strong>Akun Pengguna</strong>. Verifikator dapat langsung memverifikasi pembayaran tanpa akses ke pengaturan sistem.
+            </p>
+          </div>
+        </div>
+
+        <form onSubmit={handleCreateUser} className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-5">
+          <div>
+            <label className="mb-1 block text-[11px] font-extrabold uppercase tracking-wider text-elementar-navy">
+              Username / Email
+            </label>
+            <input
+              type="text"
+              required
+              value={newUser.username}
+              onChange={(e) => setNewUser((p) => ({ ...p, username: e.target.value }))}
+              placeholder="verifikator1@uinjkt.ac.id"
+              className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm outline-none focus:border-elementar-blue"
+            />
+          </div>
+
+          <div>
+            <label className="mb-1 block text-[11px] font-extrabold uppercase tracking-wider text-elementar-navy">
+              Nama Lengkap
+            </label>
+            <input
+              type="text"
+              required
+              value={newUser.name}
+              onChange={(e) => setNewUser((p) => ({ ...p, name: e.target.value }))}
+              placeholder="Nama Lengkap"
+              className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm outline-none focus:border-elementar-blue"
+            />
+          </div>
+
+          <div>
+            <label className="mb-1 block text-[11px] font-extrabold uppercase tracking-wider text-elementar-navy">
+              Role Akses
+            </label>
+            <select
+              value={newUser.role}
+              onChange={(e) => setNewUser((p) => ({ ...p, role: e.target.value }))}
+              className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm font-semibold text-slate-700 outline-none focus:border-elementar-blue"
+            >
+              <option value="Verifikator">Verifikator</option>
+              <option value="Superadmin">Superadmin</option>
+            </select>
+          </div>
+
+          <div>
+            <label className="mb-1 block text-[11px] font-extrabold uppercase tracking-wider text-elementar-navy">
+              Password (Min. 8 Karakter)
+            </label>
+            <input
+              type="password"
+              required
+              minLength={8}
+              value={newUser.password}
+              onChange={(e) => setNewUser((p) => ({ ...p, password: e.target.value }))}
+              placeholder="Minimal 8 karakter"
+              className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm outline-none focus:border-elementar-blue"
+            />
+          </div>
+
+          <div className="flex items-end">
+            <button
+              type="submit"
+              disabled={creating}
+              className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-elementar-blue to-elementar-teal px-4 py-2.5 text-sm font-extrabold text-white shadow-sm transition hover:-translate-y-0.5 disabled:opacity-60"
+            >
+              <UserPlus className="h-4 w-4" />
+              <span>{creating ? 'Menyimpan...' : 'Buat Akun'}</span>
+            </button>
+          </div>
+        </form>
+      </section>
+
+      {/* Modal inline Reset Password */}
+      {resetTarget && (
+        <section className="rounded-2xl border border-amber-200 bg-amber-50/70 p-4 shadow-sm sm:p-5">
+          <form onSubmit={handleSubmitResetPassword} className="flex flex-wrap items-end gap-3">
+            <div className="min-w-[220px] flex-1">
+              <div className="mb-1 text-xs font-extrabold text-amber-900">
+                Reset Password untuk: {resetTarget.name} ({resetTarget.username})
+              </div>
+              <input
+                type="password"
+                minLength={8}
+                required
+                value={resetPassword}
+                onChange={(e) => setResetPassword(e.target.value)}
+                placeholder="Password baru minimal 8 karakter"
+                className="w-full rounded-xl border border-amber-300 bg-white px-3.5 py-2 text-sm outline-none focus:border-elementar-blue"
+              />
+            </div>
+            <button
+              type="submit"
+              disabled={busyId === resetTarget.id}
+              className="rounded-xl bg-elementar-navy px-4 py-2 text-xs font-extrabold text-white hover:bg-elementar-navyDark disabled:opacity-60"
+            >
+              Simpan Password Baru
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setResetTarget(null);
+                setResetPassword('');
+              }}
+              className="rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-bold text-slate-600 hover:bg-slate-50"
+            >
+              Batal
+            </button>
+          </form>
+        </section>
+      )}
+
+      {/* Tabel Daftar Pengguna */}
+      <section className="rounded-2xl border border-slate-200/90 bg-white/95 p-5 shadow-soft sm:p-6">
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5">
+            <Users className="h-5 w-5 text-elementar-navy" />
+            <div>
+              <h3 className="text-base font-extrabold text-elementar-navy">
+                Daftar Akun Pengelola &amp; Verifikator
+              </h3>
+              <p className="text-xs text-slate-500">
+                Total {users.length} akun terdaftar di Spreadsheet (selain Superadmin utama)
+              </p>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={loadUsers}
+            disabled={loading}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-extrabold text-elementar-navy transition hover:bg-slate-50"
+          >
+            <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
+            <span>Muat Ulang</span>
+          </button>
+        </div>
+
+        <div className="overflow-x-auto rounded-xl border border-slate-200">
+          <table className="w-full min-w-[820px] border-collapse text-left text-xs">
+            <thead>
+              <tr className="bg-slate-50/90 text-[10px] font-extrabold uppercase tracking-wider text-slate-500">
+                <th className="border-b border-slate-200 px-3.5 py-3">Pengguna</th>
+                <th className="border-b border-slate-200 px-3.5 py-3">Role</th>
+                <th className="border-b border-slate-200 px-3.5 py-3">Status</th>
+                <th className="border-b border-slate-200 px-3.5 py-3">Terakhir Login</th>
+                <th className="border-b border-slate-200 px-3.5 py-3">Dibuat Oleh</th>
+                <th className="border-b border-slate-200 px-3.5 py-3 text-right">Aksi</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {loading && (
+                <tr>
+                  <td colSpan={6} className="px-4 py-8 text-center text-slate-500">
+                    Memuat daftar akun pengguna...
+                  </td>
+                </tr>
+              )}
+              {!loading && users.length === 0 && (
+                <tr>
+                  <td colSpan={6} className="px-4 py-8 text-center text-slate-500">
+                    Belum ada akun Verifikator tambahan. Gunakan form di atas untuk membuat akun baru.
+                  </td>
+                </tr>
+              )}
+              {!loading &&
+                users.map((u) => {
+                  const isBusy = busyId === u.id;
+                  const isActive = u.status === 'Aktif';
+                  return (
+                    <tr key={u.id} className="hover:bg-slate-50/70">
+                      <td className="px-3.5 py-3">
+                        <div className="font-extrabold text-elementar-navy">{u.name}</div>
+                        <div className="text-[11px] text-slate-500">{u.username}</div>
+                      </td>
+                      <td className="px-3.5 py-3">
+                        <select
+                          value={u.role}
+                          disabled={isBusy}
+                          onChange={(e) => handleChangeRole(u, e.target.value)}
+                          className={`rounded-lg border px-2.5 py-1 text-[11px] font-bold outline-none ${
+                            u.role === 'Superadmin'
+                              ? 'border-indigo-200 bg-indigo-50 text-indigo-800'
+                              : 'border-teal-200 bg-teal-50 text-teal-800'
+                          }`}
+                        >
+                          <option value="Verifikator">Verifikator</option>
+                          <option value="Superadmin">Superadmin</option>
+                        </select>
+                      </td>
+                      <td className="px-3.5 py-3">
+                        <span
+                          className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-bold ${
+                            isActive
+                              ? 'bg-emerald-50 text-emerald-700'
+                              : 'bg-rose-50 text-rose-700'
+                          }`}
+                        >
+                          {u.role === 'Superadmin' ? (
+                            <ShieldCheck className="h-3 w-3" />
+                          ) : (
+                            <UserCheck className="h-3 w-3" />
+                          )}
+                          <span>{u.status}</span>
+                        </span>
+                      </td>
+                      <td className="px-3.5 py-3 text-slate-600">{u.lastLogin || '-'}</td>
+                      <td className="px-3.5 py-3 text-slate-600">{u.createdBy || '-'}</td>
+                      <td className="px-3.5 py-3">
+                        <div className="flex items-center justify-end gap-1.5">
+                          <button
+                            type="button"
+                            disabled={isBusy}
+                            onClick={() => handleToggleStatus(u)}
+                            className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-[11px] font-bold transition ${
+                              isActive
+                                ? 'border-amber-200 bg-amber-50 text-amber-800 hover:bg-amber-100'
+                                : 'border-emerald-200 bg-emerald-50 text-emerald-800 hover:bg-emerald-100'
+                            }`}
+                          >
+                            <Power className="h-3 w-3" />
+                            <span>{isActive ? 'Nonaktifkan' : 'Aktifkan'}</span>
+                          </button>
+
+                          <button
+                            type="button"
+                            disabled={isBusy}
+                            onClick={() => {
+                              setResetTarget(u);
+                              setResetPassword('');
+                            }}
+                            className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-[11px] font-bold text-elementar-navy hover:bg-slate-50"
+                          >
+                            <KeyRound className="h-3 w-3" />
+                            <span>Reset Password</span>
+                          </button>
+
+                          {confirmDeleteId === u.id ? (
+                            <div className="flex items-center gap-1">
+                              <button
+                                type="button"
+                                disabled={isBusy}
+                                onClick={() => handleDeleteUser(u)}
+                                className="rounded-lg bg-rose-600 px-2.5 py-1.5 text-[11px] font-bold text-white hover:bg-rose-700"
+                              >
+                                Hapus
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setConfirmDeleteId('')}
+                                className="rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-[11px] font-bold text-slate-600"
+                              >
+                                Batal
+                              </button>
+                            </div>
+                          ) : (
+                            <button
+                              type="button"
+                              disabled={isBusy}
+                              onClick={() => setConfirmDeleteId(u.id)}
+                              className="inline-flex items-center gap-1 rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1.5 text-[11px] font-bold text-rose-700 hover:bg-rose-100"
+                            >
+                              <Trash2 className="h-3 w-3" />
+                            </button>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </motion.div>
+  );
+}

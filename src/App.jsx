@@ -1,5 +1,5 @@
-import React, { useEffect, useState } from 'react';
-import { ADMIN_TOKEN_KEY, callGas, FALLBACK_LOGO_URL } from './config/api';
+import React, { useCallback, useEffect, useState } from 'react';
+import { ADMIN_TOKEN_KEY, ADMIN_USER_KEY, callGas, FALLBACK_LOGO_URL } from './config/api';
 import PortalFooter from './components/common/PortalFooter';
 import PortalHeader from './components/common/PortalHeader';
 import AdminDashboardPage from './pages/AdminDashboardPage';
@@ -36,6 +36,15 @@ export default function App() {
     if (typeof window === 'undefined') return '';
     return sessionStorage.getItem(ADMIN_TOKEN_KEY) || '';
   });
+  const [adminUser, setAdminUser] = useState(() => {
+    if (typeof window === 'undefined') return null;
+    try {
+      const raw = sessionStorage.getItem(ADMIN_USER_KEY);
+      return raw ? JSON.parse(raw) : null;
+    } catch {
+      return null;
+    }
+  });
 
   useEffect(() => {
     const syncRoute = () => setRoute(detectRouteFromLocation());
@@ -71,10 +80,31 @@ export default function App() {
     };
   }, []);
 
+  const handleAuthChange = useCallback((nextToken, nextUser) => {
+    setAdminToken((prev) => (prev === (nextToken || '') ? prev : nextToken || ''));
+    setAdminUser((prev) => {
+      const next = nextUser || null;
+      if (!prev && !next) return prev;
+      if (
+        prev &&
+        next &&
+        prev.id === next.id &&
+        prev.role === next.role &&
+        prev.name === next.name &&
+        prev.username === next.username
+      ) {
+        return prev;
+      }
+      return next;
+    });
+  }, []);
+
   function handleLogout() {
     const oldToken = adminToken;
     sessionStorage.removeItem(ADMIN_TOKEN_KEY);
+    sessionStorage.removeItem(ADMIN_USER_KEY);
     setAdminToken('');
+    setAdminUser(null);
     if (oldToken) {
       callGas('adminLogout', { token: oldToken }).catch(() => {});
     }
@@ -89,12 +119,17 @@ export default function App() {
           logoSrc={logoSrc}
           isAdmin={isAdmin}
           isAdminLoggedIn={Boolean(adminToken)}
+          currentUser={adminUser}
           onLogout={handleLogout}
         />
 
         <main>
           {isAdmin ? (
-            <AdminDashboardPage token={adminToken} onTokenChange={setAdminToken} />
+            <AdminDashboardPage
+              token={adminToken}
+              currentUser={adminUser}
+              onAuthChange={handleAuthChange}
+            />
           ) : (
             <UserSubmissionPage copyrightTemplateUrl={copyrightUrl} />
           )}

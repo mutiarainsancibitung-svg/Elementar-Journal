@@ -5,7 +5,9 @@ export const FALLBACK_LOGO_URL =
   'https://drive.google.com/thumbnail?id=1kolbVPanwZqs1vAMhFGR0fxwu1YsbFjb&sz=w320';
 
 export const MAX_UPLOAD_BYTES = 1024 * 1024;
+export const MAX_TEMPLATE_BYTES = 5 * 1024 * 1024;
 export const ADMIN_TOKEN_KEY = 'elementar_admin_token';
+export const ADMIN_USER_KEY = 'elementar_admin_user';
 
 export const PUBLICATION_MONTHS = [
   'Januari',
@@ -87,11 +89,12 @@ export function makeProgressId(prefix = 'req') {
   return `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 10)}`;
 }
 
-export function fileToPayload(file) {
+export function fileToPayload(file, maxBytes = MAX_UPLOAD_BYTES) {
   return new Promise((resolve, reject) => {
-    if (!file) return reject(new Error('Kedua dokumen wajib diunggah.'));
-    if (file.size > MAX_UPLOAD_BYTES) {
-      return reject(new Error(`${file.name} melebihi batas 1 MB.`));
+    if (!file) return reject(new Error('File wajib dipilih.'));
+    if (file.size > maxBytes) {
+      const limitLabel = maxBytes >= 1024 * 1024 ? `${Math.round(maxBytes / (1024 * 1024))} MB` : `${Math.round(maxBytes / 1024)} KB`;
+      return reject(new Error(`${file.name} melebihi batas ${limitLabel}.`));
     }
     const reader = new FileReader();
     reader.onload = () => {

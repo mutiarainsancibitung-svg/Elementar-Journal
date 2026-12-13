@@ -1,12 +1,13 @@
 import React from 'react';
 import { motion } from 'framer-motion';
-import { LogOut } from 'lucide-react';
+import { LogOut, ShieldCheck, UserCheck } from 'lucide-react';
 import { FALLBACK_LOGO_URL } from '../../config/api';
 
 export default function PortalHeader({
   logoSrc,
   isAdmin = false,
   isAdminLoggedIn = false,
+  currentUser = null,
   onLogout
 }) {
   return (
@@ -43,10 +44,27 @@ export default function PortalHeader({
           <span>Form Bukti Pembayaran Artikel</span>
         </div>
       ) : (
-        <div className="flex items-center gap-2.5">
+        <div className="flex flex-wrap items-center gap-2.5">
           <span className="hidden sm:inline text-[11px] font-black uppercase tracking-wider text-slate-600">
             Editorial Control Center
           </span>
+          {isAdminLoggedIn && currentUser && (
+            <span
+              className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-[11px] font-extrabold ${
+                currentUser.role === 'Superadmin'
+                  ? 'border-indigo-200 bg-indigo-50 text-indigo-800'
+                  : 'border-teal-200 bg-teal-50 text-teal-800'
+              }`}
+            >
+              {currentUser.role === 'Superadmin' ? (
+                <ShieldCheck className="h-3.5 w-3.5" />
+              ) : (
+                <UserCheck className="h-3.5 w-3.5" />
+              )}
+              <span>{currentUser.name || currentUser.username}</span>
+              <span className="opacity-70">({currentUser.role})</span>
+            </span>
+          )}
           {isAdminLoggedIn && (
             <button
               type="button"

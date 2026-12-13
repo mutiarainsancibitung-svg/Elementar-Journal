@@ -94,15 +94,35 @@ export default function SubmissionsTable({
                     </td>
                     <td className="px-4 py-3.5 align-top">
                       <StatusPill value={r.verification} />
+                      {r.verifiedBy && (
+                        <div className="mt-1 text-[10px] font-medium text-slate-400">
+                          Oleh: {r.verifiedBy}
+                        </div>
+                      )}
                     </td>
                     <td className="px-4 py-3.5 align-top">
                       <StatusPill value={r.loaStatus} />
+                      {String(r.loaEmail || '').startsWith('Terkirim -') && (
+                        <div className="mt-1 text-[10px] font-bold text-emerald-700">
+                          Email terkirim
+                        </div>
+                      )}
                     </td>
                     <td className="px-4 py-3.5 align-top">
                       <StatusPill value={r.invoiceStatus} />
+                      {String(r.invoiceEmail || '').startsWith('Terkirim -') && (
+                        <div className="mt-1 text-[10px] font-bold text-emerald-700">
+                          Email terkirim
+                        </div>
+                      )}
                     </td>
                     <td className="px-4 py-3.5 align-top">
                       <StatusPill value={r.receiptStatus} />
+                      {String(r.receiptEmail || '').startsWith('Terkirim -') && (
+                        <div className="mt-1 text-[10px] font-bold text-emerald-700">
+                          Email terkirim
+                        </div>
+                      )}
                     </td>
                     <td className="px-4 py-3.5 text-right align-top">
                       <button
