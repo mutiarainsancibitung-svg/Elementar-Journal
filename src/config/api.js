@@ -6,8 +6,65 @@ export const FALLBACK_LOGO_URL =
 
 export const MAX_UPLOAD_BYTES = 1024 * 1024;
 export const MAX_TEMPLATE_BYTES = 5 * 1024 * 1024;
+export const MAX_LOGO_BYTES = 2 * 1024 * 1024;
 export const ADMIN_TOKEN_KEY = 'elementar_admin_token';
 export const ADMIN_USER_KEY = 'elementar_admin_user';
+export const BRANDING_CACHE_KEY = 'elementar_branding_cache';
+
+export const DEFAULT_BRANDING = {
+  journalName: 'ELEMENTAR',
+  journalSubtitle: 'Jurnal Pendidikan Dasar',
+  logoSource: '1kolbVPanwZqs1vAMhFGR0fxwu1YsbFjb',
+  logoDataUri: '',
+  primaryColor: '#17365D',
+  accentColor: '#2368D8',
+  secondaryColor: '#087F8C'
+};
+
+function parseHexRgb(hex, fallback) {
+  const clean = String(hex || '').replace('#', '').trim();
+  if (!/^[0-9a-fA-F]{6}$/.test(clean)) return fallback;
+  return [
+    parseInt(clean.slice(0, 2), 16),
+    parseInt(clean.slice(2, 4), 16),
+    parseInt(clean.slice(4, 6), 16)
+  ];
+}
+
+function adjustRgb(rgb, factor) {
+  return rgb.map((v) => Math.max(0, Math.min(255, Math.round(v * factor))));
+}
+
+export function applyBrandingTheme(branding) {
+  if (typeof document === 'undefined' || !branding) return;
+  const primary = parseHexRgb(branding.primaryColor, [23, 54, 93]);
+  const primaryDark = adjustRgb(primary, 0.72);
+  const accent = parseHexRgb(branding.accentColor, [35, 104, 216]);
+  const secondary = parseHexRgb(branding.secondaryColor, [8, 127, 140]);
+  const aqua = secondary.map((v, i) => Math.min(255, Math.round(v + (255 - v) * (i === 0 ? 0.08 : 0.25))));
+
+  const root = document.documentElement.style;
+  root.setProperty('--color-navy', primary.join(' '));
+  root.setProperty('--color-navy-dark', primaryDark.join(' '));
+  root.setProperty('--color-blue', accent.join(' '));
+  root.setProperty('--color-teal', secondary.join(' '));
+  root.setProperty('--color-aqua', aqua.join(' '));
+  root.setProperty('--color-blue-csv', accent.join(', '));
+  root.setProperty('--color-aqua-csv', aqua.join(', '));
+
+  try {
+    localStorage.setItem(BRANDING_CACHE_KEY, JSON.stringify({
+      journalName: branding.journalName || DEFAULT_BRANDING.journalName,
+      journalSubtitle: branding.journalSubtitle || DEFAULT_BRANDING.journalSubtitle,
+      logoSource: branding.logoSource || DEFAULT_BRANDING.logoSource,
+      primaryColor: branding.primaryColor || DEFAULT_BRANDING.primaryColor,
+      accentColor: branding.accentColor || DEFAULT_BRANDING.accentColor,
+      secondaryColor: branding.secondaryColor || DEFAULT_BRANDING.secondaryColor
+    }));
+  } catch {
+    // Abaikan kuota storage penuh
+  }
+}
 
 export const PUBLICATION_MONTHS = [
   'Januari',

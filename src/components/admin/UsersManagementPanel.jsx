@@ -1,6 +1,8 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { motion } from 'framer-motion';
 import {
+  Eye,
+  EyeOff,
   KeyRound,
   Power,
   RefreshCw,
@@ -29,6 +31,8 @@ export default function UsersManagementPanel({ token }) {
 
   const [resetTarget, setResetTarget] = useState(null);
   const [resetPassword, setResetPassword] = useState('');
+  const [showCreatePassword, setShowCreatePassword] = useState(false);
+  const [showResetPassword, setShowResetPassword] = useState(false);
   const [confirmDeleteId, setConfirmDeleteId] = useState('');
 
   const loadUsers = useCallback(async () => {
@@ -215,15 +219,25 @@ export default function UsersManagementPanel({ token }) {
             <label className="mb-1 block text-[11px] font-extrabold uppercase tracking-wider text-elementar-navy">
               Password (Min. 8 Karakter)
             </label>
-            <input
-              type="password"
-              required
-              minLength={8}
-              value={newUser.password}
-              onChange={(e) => setNewUser((p) => ({ ...p, password: e.target.value }))}
-              placeholder="Minimal 8 karakter"
-              className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm outline-none focus:border-elementar-blue"
-            />
+            <div className="relative">
+              <input
+                type={showCreatePassword ? 'text' : 'password'}
+                required
+                minLength={8}
+                value={newUser.password}
+                onChange={(e) => setNewUser((p) => ({ ...p, password: e.target.value }))}
+                placeholder="Minimal 8 karakter"
+                className="w-full rounded-xl border border-slate-200 py-2.5 pl-3.5 pr-10 text-sm outline-none focus:border-elementar-blue"
+              />
+              <button
+                type="button"
+                onClick={() => setShowCreatePassword((v) => !v)}
+                aria-label={showCreatePassword ? 'Sembunyikan password' : 'Lihat password'}
+                className="absolute right-2 top-1/2 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-lg text-slate-400 hover:bg-slate-100 hover:text-elementar-navy"
+              >
+                {showCreatePassword ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
+              </button>
+            </div>
           </div>
 
           <div className="flex items-end">
@@ -247,15 +261,25 @@ export default function UsersManagementPanel({ token }) {
               <div className="mb-1 text-xs font-extrabold text-amber-900">
                 Reset Password untuk: {resetTarget.name} ({resetTarget.username})
               </div>
-              <input
-                type="password"
-                minLength={8}
-                required
-                value={resetPassword}
-                onChange={(e) => setResetPassword(e.target.value)}
-                placeholder="Password baru minimal 8 karakter"
-                className="w-full rounded-xl border border-amber-300 bg-white px-3.5 py-2 text-sm outline-none focus:border-elementar-blue"
-              />
+              <div className="relative">
+                <input
+                  type={showResetPassword ? 'text' : 'password'}
+                  minLength={8}
+                  required
+                  value={resetPassword}
+                  onChange={(e) => setResetPassword(e.target.value)}
+                  placeholder="Password baru minimal 8 karakter"
+                  className="w-full rounded-xl border border-amber-300 bg-white py-2 pl-3.5 pr-10 text-sm outline-none focus:border-elementar-blue"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowResetPassword((v) => !v)}
+                  aria-label={showResetPassword ? 'Sembunyikan password' : 'Lihat password'}
+                  className="absolute right-2 top-1/2 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-lg text-slate-400 hover:bg-slate-100 hover:text-elementar-navy"
+                >
+                  {showResetPassword ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
+                </button>
+              </div>
             </div>
             <button
               type="submit"

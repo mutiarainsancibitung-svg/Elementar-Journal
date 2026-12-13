@@ -20,7 +20,7 @@ import SuccessCard from '../components/user/SuccessCard';
 
 const INITIAL_AUTHORS = [{ name: '', institution: '', corresponding: true }];
 
-export default function UserSubmissionPage({ copyrightTemplateUrl }) {
+export default function UserSubmissionPage({ copyrightTemplateUrl, branding }) {
   const [step, setStep] = useState(1);
   const [email, setEmail] = useState('');
   const [title, setTitle] = useState('');
@@ -235,7 +235,7 @@ export default function UserSubmissionPage({ copyrightTemplateUrl }) {
   return (
     <div className="space-y-5">
       <HeroBanner
-        eyebrow="Elementar : Jurnal Pendidikan Dasar"
+        eyebrow={`${branding?.journalName || 'ELEMENTAR'} : ${branding?.journalSubtitle || 'Jurnal Pendidikan Dasar'}`}
         title="Form Bukti Pembayaran Artikel"
         description="Lengkapi informasi artikel dan dokumen pendukung dengan benar. Setiap pengajuan akan memperoleh nomor registrasi yang digunakan untuk proses administrasi dan pemantauan penerbitan dokumen."
         badges={[

@@ -1,15 +1,18 @@
 import React from 'react';
 import { motion } from 'framer-motion';
 import { LogOut, ShieldCheck, UserCheck } from 'lucide-react';
-import { FALLBACK_LOGO_URL } from '../../config/api';
+import { DEFAULT_BRANDING, FALLBACK_LOGO_URL } from '../../config/api';
 
 export default function PortalHeader({
   logoSrc,
   isAdmin = false,
   isAdminLoggedIn = false,
   currentUser = null,
+  branding = DEFAULT_BRANDING,
   onLogout
 }) {
+  const journalName = branding?.journalName || DEFAULT_BRANDING.journalName;
+  const journalSubtitle = branding?.journalSubtitle || DEFAULT_BRANDING.journalSubtitle;
   return (
     <motion.header
       initial={{ opacity: 0, y: -8 }}
@@ -25,15 +28,15 @@ export default function PortalHeader({
               e.currentTarget.src = FALLBACK_LOGO_URL;
             }
           }}
-          alt="Logo ELEMENTAR"
+          alt={`Logo ${journalName}`}
           className="h-12 w-12 rounded-xl border border-slate-200 bg-white p-1.5 object-contain shadow-sm"
         />
         <div>
-          <div className="text-xs font-black tracking-[0.08em] text-elementar-navy">
-            ELEMENTAR
+          <div className="text-xs font-black tracking-[0.08em] text-elementar-navy uppercase">
+            {journalName}
           </div>
-          <div className="mt-0.5 text-[10px] font-bold tracking-[0.04em] text-slate-500">
-            JURNAL PENDIDIKAN DASAR
+          <div className="mt-0.5 text-[10px] font-bold tracking-[0.04em] text-slate-500 uppercase">
+            {journalSubtitle}
           </div>
         </div>
       </div>

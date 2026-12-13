@@ -5,11 +5,11 @@ export default {
     extend: {
       colors: {
         elementar: {
-          navy: '#17365D',
-          navyDark: '#102A49',
-          blue: '#2368D8',
-          teal: '#087F8C',
-          aqua: '#18A6B8'
+          navy: 'rgb(var(--color-navy) / <alpha-value>)',
+          navyDark: 'rgb(var(--color-navy-dark) / <alpha-value>)',
+          blue: 'rgb(var(--color-blue) / <alpha-value>)',
+          teal: 'rgb(var(--color-teal) / <alpha-value>)',
+          aqua: 'rgb(var(--color-aqua) / <alpha-value>)'
         }
       },
       boxShadow: {

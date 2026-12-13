@@ -1,5 +1,13 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { ADMIN_TOKEN_KEY, ADMIN_USER_KEY, callGas, FALLBACK_LOGO_URL } from './config/api';
+import {
+  ADMIN_TOKEN_KEY,
+  ADMIN_USER_KEY,
+  applyBrandingTheme,
+  BRANDING_CACHE_KEY,
+  callGas,
+  DEFAULT_BRANDING,
+  FALLBACK_LOGO_URL
+} from './config/api';
 import PortalFooter from './components/common/PortalFooter';
 import PortalHeader from './components/common/PortalHeader';
 import AdminDashboardPage from './pages/AdminDashboardPage';
@@ -30,6 +38,20 @@ function updateFavicon(href) {
 
 export default function App() {
   const [route, setRoute] = useState(detectRouteFromLocation);
+  const [branding, setBranding] = useState(() => {
+    if (typeof window === 'undefined') return DEFAULT_BRANDING;
+    try {
+      const cached = localStorage.getItem(BRANDING_CACHE_KEY);
+      if (cached) {
+        const parsed = { ...DEFAULT_BRANDING, ...JSON.parse(cached) };
+        applyBrandingTheme(parsed);
+        return parsed;
+      }
+    } catch {
+      // Abaikan error storage
+    }
+    return DEFAULT_BRANDING;
+  });
   const [logoSrc, setLogoSrc] = useState(FALLBACK_LOGO_URL);
   const [copyrightUrl, setCopyrightUrl] = useState('');
   const [adminToken, setAdminToken] = useState(() => {
@@ -46,6 +68,19 @@ export default function App() {
     }
   });
 
+  const handleBrandingUpdated = useCallback((nextBranding) => {
+    if (!nextBranding) return;
+    setBranding((prev) => {
+      const merged = { ...prev, ...nextBranding };
+      applyBrandingTheme(merged);
+      return merged;
+    });
+    if (nextBranding.logoDataUri) {
+      setLogoSrc(nextBranding.logoDataUri);
+      updateFavicon(nextBranding.logoDataUri);
+    }
+  }, []);
+
   useEffect(() => {
     const syncRoute = () => setRoute(detectRouteFromLocation());
     window.addEventListener('popstate', syncRoute);
@@ -57,18 +92,21 @@ export default function App() {
   }, []);
 
   useEffect(() => {
+    const jName = branding?.journalName || DEFAULT_BRANDING.journalName;
     document.title =
       route === 'admin'
-        ? 'Dashboard Admin | ELEMENTAR'
-        : 'Pengajuan LoA & Invoice | ELEMENTAR';
-  }, [route]);
+        ? `Dashboard Admin | ${jName}`
+        : `Pengajuan LoA & Invoice | ${jName}`;
+  }, [route, branding?.journalName]);
 
   useEffect(() => {
     let active = true;
     callGas('getPublicFormConfig')
       .then((cfg) => {
         if (!active || !cfg) return;
-        if (cfg.logoDataUri) {
+        if (cfg.branding) {
+          handleBrandingUpdated(cfg.branding);
+        } else if (cfg.logoDataUri) {
           setLogoSrc(cfg.logoDataUri);
           updateFavicon(cfg.logoDataUri);
         }
@@ -78,7 +116,7 @@ export default function App() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [handleBrandingUpdated]);
 
   const handleAuthChange = useCallback((nextToken, nextUser) => {
     setAdminToken((prev) => (prev === (nextToken || '') ? prev : nextToken || ''));
@@ -120,6 +158,7 @@ export default function App() {
           isAdmin={isAdmin}
           isAdminLoggedIn={Boolean(adminToken)}
           currentUser={adminUser}
+          branding={branding}
           onLogout={handleLogout}
         />
 
@@ -128,14 +167,19 @@ export default function App() {
             <AdminDashboardPage
               token={adminToken}
               currentUser={adminUser}
+              branding={branding}
               onAuthChange={handleAuthChange}
+              onBrandingUpdated={handleBrandingUpdated}
             />
           ) : (
-            <UserSubmissionPage copyrightTemplateUrl={copyrightUrl} />
+            <UserSubmissionPage
+              copyrightTemplateUrl={copyrightUrl}
+              branding={branding}
+            />
           )}
         </main>
 
-        <PortalFooter isAdmin={isAdmin} />
+        <PortalFooter isAdmin={isAdmin} branding={branding} />
       </div>
     </div>
   );

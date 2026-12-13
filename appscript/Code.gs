@@ -25,6 +25,7 @@ const CFG = Object.freeze({
   FORM_LAST_COL: 34,
   MAX_UPLOAD_BYTES: 1024 * 1024,
   MAX_TEMPLATE_BYTES: 5 * 1024 * 1024,
+  MAX_LOGO_BYTES: 2 * 1024 * 1024,
   TIME_ZONE: 'Asia/Jakarta',
   REG_PREFIX: 'Elementar-',
   SESSION_SECONDS: 21600,
@@ -56,8 +57,15 @@ const SETTING_KEYS = Object.freeze({
   FOLDER_KUITANSI: 'FOLDER_KUITANSI',
   FOLDER_BUKTI_BAYAR: 'FOLDER_BUKTI_BAYAR',
   FOLDER_HAK_CIPTA: 'FOLDER_HAK_CIPTA',
+  FOLDER_BACKUP: 'FOLDER_BACKUP',
   WEBAPP_FORM_URL: 'WEBAPP_FORM_URL',
-  WEBAPP_ADMIN_URL: 'WEBAPP_ADMIN_URL'
+  WEBAPP_ADMIN_URL: 'WEBAPP_ADMIN_URL',
+  JOURNAL_NAME: 'JOURNAL_NAME',
+  JOURNAL_SUBTITLE: 'JOURNAL_SUBTITLE',
+  LOGO_SOURCE: 'LOGO_SOURCE',
+  THEME_PRIMARY: 'THEME_PRIMARY',
+  THEME_ACCENT: 'THEME_ACCENT',
+  THEME_SECONDARY: 'THEME_SECONDARY'
 });
 
 const DEFAULT_SETTINGS_SCHEMA = [
@@ -70,8 +78,15 @@ const DEFAULT_SETTINGS_SCHEMA = [
   { key: SETTING_KEYS.FOLDER_KUITANSI, label: 'Folder Hasil Generate Kuitansi (Google Drive)', category: 'Folder Drive', match: /folder.*kuitansi/i, legacyRow: 8, defaultFolderName: 'ELEMENTAR - Hasil Generate Kuitansi' },
   { key: SETTING_KEYS.FOLDER_BUKTI_BAYAR, label: 'Folder Upload Bukti Pembayaran (Google Drive)', category: 'Folder Drive', match: /folder.*bukti\s*pembayaran/i, legacyRow: 9, defaultFolderName: 'ELEMENTAR - Bukti Pembayaran' },
   { key: SETTING_KEYS.FOLDER_HAK_CIPTA, label: 'Folder Upload Surat Pernyataan Hak Cipta (Google Drive)', category: 'Folder Drive', match: /folder.*hak\s*cipta/i, legacyRow: 10, defaultFolderName: 'ELEMENTAR - Surat Pernyataan Hak Cipta' },
+  { key: SETTING_KEYS.FOLDER_BACKUP, label: 'Folder Backup Database (Google Drive)', category: 'Folder Drive', match: /folder.*backup/i, defaultFolderName: 'ELEMENTAR - Backup Database' },
   { key: SETTING_KEYS.WEBAPP_FORM_URL, label: 'URL Web App Form', category: 'Konfigurasi', match: /url.*web\s*app\s*form/i, legacyRow: 11 },
-  { key: SETTING_KEYS.WEBAPP_ADMIN_URL, label: 'URL Dashboard Admin', category: 'Konfigurasi', match: /url.*dashboard\s*admin/i, legacyRow: 12 }
+  { key: SETTING_KEYS.WEBAPP_ADMIN_URL, label: 'URL Dashboard Admin', category: 'Konfigurasi', match: /url.*dashboard\s*admin/i, legacyRow: 12 },
+  { key: SETTING_KEYS.JOURNAL_NAME, label: 'Nama Jurnal', category: 'Branding & Tema', match: /^nama jurnal$/i, defaultValue: 'ELEMENTAR' },
+  { key: SETTING_KEYS.JOURNAL_SUBTITLE, label: 'Subjudul / Deskripsi Jurnal', category: 'Branding & Tema', match: /subjudul.*jurnal/i, defaultValue: 'Jurnal Pendidikan Dasar' },
+  { key: SETTING_KEYS.LOGO_SOURCE, label: 'Logo Jurnal (ID Drive / URL Gambar)', category: 'Branding & Tema', match: /^logo jurnal/i, defaultValue: '1kolbVPanwZqs1vAMhFGR0fxwu1YsbFjb' },
+  { key: SETTING_KEYS.THEME_PRIMARY, label: 'Warna Utama Tema (Hex)', category: 'Branding & Tema', match: /warna utama/i, defaultValue: '#17365D' },
+  { key: SETTING_KEYS.THEME_ACCENT, label: 'Warna Aksen / Tombol (Hex)', category: 'Branding & Tema', match: /warna aksen/i, defaultValue: '#2368D8' },
+  { key: SETTING_KEYS.THEME_SECONDARY, label: 'Warna Sekunder / Sorotan (Hex)', category: 'Branding & Tema', match: /warna sekunder/i, defaultValue: '#087F8C' }
 ];
 
 const KNOWN_MERGE_TOKENS = [
@@ -86,27 +101,28 @@ const KNOWN_MERGE_TOKENS = [
 function doGet(e) {
   const p = (e && e.parameter) ? e.parameter : {};
   const page = String(p.page || '').toLowerCase();
+  const branding = getBrandingConfig_();
   if (page === 'admin') {
     const t = HtmlService.createTemplateFromFile('admin');
-    t.logoDataUri = getLogoDataUri_();
-    return t.evaluate().setTitle('Dashboard Admin | ELEMENTAR').setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL);
+    t.logoDataUri = branding.logoDataUri;
+    return t.evaluate().setTitle('Dashboard Admin | ' + branding.journalName).setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL);
   }
   if (p.v) {
     const shortStatus = resolveShortStatus_(p.v);
     const html = shortStatus
       ? renderPublicStatusPage_(shortStatus.type, shortStatus.reg, shortStatus.token)
       : statusPageHtml_({ heading: 'Tautan verifikasi tidak ditemukan', description: 'Tautan verifikasi tidak valid atau sudah tidak tersedia.', status: 'Tautan tidak valid', tone: 'rejected' });
-    return HtmlService.createHtmlOutput(html).setTitle('Verifikasi Dokumen | ELEMENTAR').setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL);
+    return HtmlService.createHtmlOutput(html).setTitle('Verifikasi Dokumen | ' + branding.journalName).setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL);
   }
   if (page === 'status') {
     return HtmlService.createHtmlOutput(renderPublicStatusPage_(p.type, p.reg, p.token))
-      .setTitle('Verifikasi Dokumen | ELEMENTAR').setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL);
+      .setTitle('Verifikasi Dokumen | ' + branding.journalName).setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL);
   }
   const t = HtmlService.createTemplateFromFile('index');
-  t.logoDataUri = getLogoDataUri_();
+  t.logoDataUri = branding.logoDataUri;
   t.copyrightTemplateUrl = normalizeDocsTemplateUrl_(getSettingValue_(SETTING_KEYS.TEMPLATE_HAK_CIPTA));
   t.webAppUrl = getSettingValue_(SETTING_KEYS.WEBAPP_FORM_URL) || '';
-  return t.evaluate().setTitle('Form Bukti Pembayaran Artikel | ELEMENTAR').setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL);
+  return t.evaluate().setTitle('Form Bukti Pembayaran Artikel | ' + branding.journalName).setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL);
 }
 
 function doPost(e) {
@@ -147,6 +163,17 @@ function doPost(e) {
     else if (action === 'adminCreateDriveFolder') data = adminCreateDriveFolder(body.token, body.key, body.label, body.folderName);
     else if (action === 'adminScanTemplateMerge') data = adminScanTemplateMerge(body.token, body.key);
     else if (action === 'adminDeleteSetting') data = adminDeleteSetting(body.token, body.key);
+
+    // Superadmin: Branding & Tema Global
+    else if (action === 'adminGetBranding') data = adminGetBranding(body.token);
+    else if (action === 'adminSaveBranding') data = adminSaveBranding(body.token, body.branding);
+    else if (action === 'adminUploadLogoFile') data = adminUploadLogoFile(body.token, body.file);
+
+    // Superadmin: Backup & Restore Database
+    else if (action === 'adminListBackups') data = adminListBackups(body.token);
+    else if (action === 'adminCreateBackup') data = adminCreateBackup(body.token, body.options);
+    else if (action === 'adminCreateSpreadsheetCopy') data = adminCreateSpreadsheetCopy(body.token);
+    else if (action === 'adminRestoreBackup') data = adminRestoreBackup(body.token, body.payload);
     else throw new Error('Action tidak dikenal: ' + action);
 
     return jsonResponse_({ ok: true, data: data });
@@ -502,6 +529,7 @@ function setupUsersSheet_(sheet) {
 
 function setupSettingsSheet_(sheet) {
   ensureDynamicSettingsSheet_(sheet);
+  seedMissingDefaultSettings_(sheet);
   DEFAULT_SETTINGS_SCHEMA.forEach(item => {
     if (!item.defaultFolderName) return;
     const existing = getSettingValue_(item.key);
@@ -511,6 +539,25 @@ function setupSettingsSheet_(sheet) {
     }
   });
   scanAllTemplateMergeFields();
+}
+
+function seedMissingDefaultSettings_(sheet) {
+  sheet = sheet || getSettingsSheetReady_();
+  const entries = readAllSettings_(sheet);
+  const byKey = {};
+  entries.forEach(e => { byKey[e.key] = true; });
+  DEFAULT_SETTINGS_SCHEMA.forEach(item => {
+    if (byKey[item.key]) return;
+    const defVal = item.defaultValue || '';
+    upsertSettingRow_(sheet, {
+      key: item.key,
+      label: item.label,
+      category: item.category,
+      value: defVal,
+      driveId: extractDriveId_(defVal),
+      status: defVal ? 'Aktif' : 'Belum diisi'
+    });
+  });
 }
 
 function ensureDynamicSettingsSheet_(sheet) {
@@ -556,7 +603,8 @@ function ensureDynamicSettingsSheet_(sheet) {
 
   DEFAULT_SETTINGS_SCHEMA.forEach(s => {
     if (!seenKeys[s.key]) {
-      output.push([s.key, s.label, s.category, '', '', '', 'Belum diisi', dateTimeId_(new Date())]);
+      const defVal = s.defaultValue || '';
+      output.push([s.key, s.label, s.category, defVal, extractDriveId_(defVal), '', defVal ? 'Aktif' : 'Belum diisi', dateTimeId_(new Date())]);
     }
   });
 
@@ -786,14 +834,382 @@ function inspectTemplateDocument_(fileId) {
   };
 }
 
+/* BRANDING & TEMA GLOBAL */
+function normalizeHexColor_(hex, fallback) {
+  const raw = String(hex || '').trim();
+  if (/^#[0-9a-fA-F]{6}$/.test(raw)) return raw.toUpperCase();
+  if (/^[0-9a-fA-F]{6}$/.test(raw)) return '#' + raw.toUpperCase();
+  return fallback;
+}
+
+function getBrandingConfig_() {
+  const journalName = getSettingValue_(SETTING_KEYS.JOURNAL_NAME) || 'ELEMENTAR';
+  const journalSubtitle = getSettingValue_(SETTING_KEYS.JOURNAL_SUBTITLE) || 'Jurnal Pendidikan Dasar';
+  const logoSource = getSettingValue_(SETTING_KEYS.LOGO_SOURCE) || CFG.LOGO_FILE_ID;
+  const primaryColor = normalizeHexColor_(getSettingValue_(SETTING_KEYS.THEME_PRIMARY), '#17365D');
+  const accentColor = normalizeHexColor_(getSettingValue_(SETTING_KEYS.THEME_ACCENT), '#2368D8');
+  const secondaryColor = normalizeHexColor_(getSettingValue_(SETTING_KEYS.THEME_SECONDARY), '#087F8C');
+  const logoDataUri = getLogoDataUri_(logoSource);
+  return {
+    journalName: journalName,
+    journalSubtitle: journalSubtitle,
+    logoSource: logoSource,
+    logoDataUri: logoDataUri,
+    primaryColor: primaryColor,
+    accentColor: accentColor,
+    secondaryColor: secondaryColor
+  };
+}
+
+function adminGetBranding(token) {
+  requireAuth_(token, 'Superadmin');
+  const sheet = getSettingsSheetReady_();
+  seedMissingDefaultSettings_(sheet);
+  return {
+    branding: getBrandingConfig_(),
+    settings: readAllSettings_(sheet)
+  };
+}
+
+function adminSaveBranding(token, payload) {
+  requireAuth_(token, 'Superadmin');
+  payload = payload || {};
+  const sheet = getSettingsSheetReady_();
+  seedMissingDefaultSettings_(sheet);
+
+  const journalName = String(payload.journalName || '').trim() || 'ELEMENTAR';
+  const journalSubtitle = String(payload.journalSubtitle || '').trim() || 'Jurnal Pendidikan Dasar';
+  const logoSource = String(payload.logoSource || '').trim() || CFG.LOGO_FILE_ID;
+  const primaryColor = normalizeHexColor_(payload.primaryColor, '#17365D');
+  const accentColor = normalizeHexColor_(payload.accentColor, '#2368D8');
+  const secondaryColor = normalizeHexColor_(payload.secondaryColor, '#087F8C');
+
+  const updates = [
+    [SETTING_KEYS.JOURNAL_NAME, 'Nama Jurnal', journalName],
+    [SETTING_KEYS.JOURNAL_SUBTITLE, 'Subjudul / Deskripsi Jurnal', journalSubtitle],
+    [SETTING_KEYS.LOGO_SOURCE, 'Logo Jurnal (ID Drive / URL Gambar)', logoSource],
+    [SETTING_KEYS.THEME_PRIMARY, 'Warna Utama Tema (Hex)', primaryColor],
+    [SETTING_KEYS.THEME_ACCENT, 'Warna Aksen / Tombol (Hex)', accentColor],
+    [SETTING_KEYS.THEME_SECONDARY, 'Warna Sekunder / Sorotan (Hex)', secondaryColor]
+  ];
+  updates.forEach(item => {
+    upsertSettingRow_(sheet, {
+      key: item[0],
+      label: item[1],
+      category: 'Branding & Tema',
+      value: item[2],
+      driveId: item[0] === SETTING_KEYS.LOGO_SOURCE ? extractDriveId_(item[2]) : '',
+      status: 'Aktif'
+    });
+  });
+
+  try { CacheService.getScriptCache().remove('LOGO_CACHE_' + CFG.LOGO_FILE_ID); } catch (err) {}
+  return {
+    success: true,
+    message: 'Identitas jurnal, logo, dan warna tema berhasil disimpan ke seluruh sistem.',
+    branding: getBrandingConfig_(),
+    settings: readAllSettings_(sheet)
+  };
+}
+
+function adminUploadLogoFile(token, file) {
+  requireAuth_(token, 'Superadmin');
+  if (!file || !file.base64 || !file.name) throw new Error('File gambar logo wajib dipilih.');
+  const base64 = String(file.base64).replace(/^data:[^,]+,/, '');
+  const bytes = Utilities.base64Decode(base64);
+  if (!bytes.length) throw new Error('File logo kosong.');
+  if (bytes.length > CFG.MAX_LOGO_BYTES) throw new Error('Ukuran file logo maksimal 2 MB.');
+
+  const ext = String(file.name).toLowerCase().split('.').pop();
+  const mimeByExt = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp', svg: 'image/svg+xml' };
+  const mime = mimeByExt[ext] || String(file.mimeType || '').toLowerCase();
+  if (['image/png', 'image/jpeg', 'image/webp', 'image/svg+xml'].indexOf(mime) === -1) {
+    throw new Error('Logo harus berformat PNG, JPG, WEBP, atau SVG.');
+  }
+
+  let targetFolder;
+  try { targetFolder = getFolderFromSetting_(SETTING_KEYS.FOLDER_BACKUP); }
+  catch (err) { targetFolder = DriveApp.getRootFolder(); }
+
+  const logoName = 'LOGO_JURNAL_' + Utilities.formatDate(new Date(), CFG.TIME_ZONE, 'yyyyMMdd_HHmmss') + '.' + (ext || 'png');
+  const created = targetFolder.createFile(Utilities.newBlob(bytes, mime, logoName));
+  try { created.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW); } catch (err) {}
+
+  const sheet = getSettingsSheetReady_();
+  seedMissingDefaultSettings_(sheet);
+  const driveUrl = created.getUrl();
+  upsertSettingRow_(sheet, {
+    key: SETTING_KEYS.LOGO_SOURCE,
+    label: 'Logo Jurnal (ID Drive / URL Gambar)',
+    category: 'Branding & Tema',
+    value: driveUrl,
+    driveId: created.getId(),
+    status: 'Aktif'
+  });
+
+  return {
+    success: true,
+    message: 'Logo baru berhasil diunggah ke Google Drive dan diterapkan ke sistem.',
+    branding: getBrandingConfig_(),
+    settings: readAllSettings_(sheet)
+  };
+}
+
+/* BACKUP & RESTORE DATABASE */
+function getBackupFolder_() {
+  const sheet = getSettingsSheetReady_();
+  seedMissingDefaultSettings_(sheet);
+  try {
+    return getFolderFromSetting_(SETTING_KEYS.FOLDER_BACKUP);
+  } catch (err) {
+    const branding = getBrandingConfig_();
+    const folder = DriveApp.createFolder(branding.journalName + ' - Backup Database');
+    upsertSettingRow_(sheet, {
+      key: SETTING_KEYS.FOLDER_BACKUP,
+      label: 'Folder Backup Database (Google Drive)',
+      category: 'Folder Drive',
+      value: folder.getUrl(),
+      driveId: folder.getId(),
+      status: 'OK - ' + folder.getName()
+    });
+    return folder;
+  }
+}
+
+function serializeCellForBackup_(val) {
+  if (val instanceof Date && !isNaN(val.getTime())) return '__DATE__:' + val.toISOString();
+  return val;
+}
+
+function deserializeCellFromBackup_(val) {
+  if (typeof val === 'string' && val.indexOf('__DATE__:') === 0) {
+    const d = new Date(val.slice(9));
+    if (!isNaN(d.getTime())) return d;
+  }
+  return val;
+}
+
+function buildBackupSnapshot_(actor) {
+  const ss = getSpreadsheet_();
+  const branding = getBrandingConfig_();
+  const targetSheets = [
+    CFG.FORM_SHEET,
+    CFG.AUTHORS_SHEET,
+    CFG.NUMBERS_SHEET,
+    CFG.SETTINGS_SHEET,
+    CFG.EMAIL_SHEET,
+    CFG.USERS_SHEET
+  ];
+  const sheetsData = {};
+
+  targetSheets.forEach(name => {
+    const sh = ss.getSheetByName(name);
+    if (!sh) return;
+    const lastRow = sh.getLastRow();
+    const lastCol = sh.getLastColumn();
+    if (lastRow < 1 || lastCol < 1) {
+      sheetsData[name] = { rows: [], richLinks: [] };
+      return;
+    }
+    const rawValues = sh.getRange(1, 1, lastRow, lastCol).getValues();
+    const richValues = sh.getRange(1, 1, lastRow, lastCol).getRichTextValues();
+    const rows = rawValues.map(row => row.map(serializeCellForBackup_));
+    const richLinks = [];
+    for (let r = 0; r < lastRow; r++) {
+      for (let c = 0; c < lastCol; c++) {
+        const rich = richValues[r][c];
+        const url = getRichTextLink_(rich);
+        if (url) {
+          richLinks.push({
+            row: r + 1,
+            col: c + 1,
+            text: rich.getText() || url,
+            url: url
+          });
+        }
+      }
+    }
+    sheetsData[name] = { rows: rows, richLinks: richLinks };
+  });
+
+  return {
+    version: 'ELEMENTAR_BACKUP_V1',
+    exportedAt: new Date().toISOString(),
+    exportedBy: (actor && actor.username) || 'superadmin',
+    journalName: branding.journalName,
+    spreadsheetId: CFG.SPREADSHEET_ID,
+    sheets: sheetsData
+  };
+}
+
+function adminListBackups(token) {
+  requireAuth_(token, 'Superadmin');
+  const folder = getBackupFolder_();
+  const files = folder.getFiles();
+  const list = [];
+  while (files.hasNext()) {
+    const f = files.next();
+    if (f.isTrashed()) continue;
+    const name = f.getName();
+    const mime = f.getMimeType();
+    if (name.toLowerCase().endsWith('.json') || mime === 'application/vnd.google-apps.spreadsheet') {
+      list.push({
+        id: f.getId(),
+        name: name,
+        mimeType: mime,
+        isSpreadsheet: mime === 'application/vnd.google-apps.spreadsheet',
+        sizeBytes: f.getSize(),
+        updatedAt: dateTimeId_(f.getLastUpdated()),
+        updatedMs: f.getLastUpdated().getTime(),
+        url: f.getUrl()
+      });
+    }
+  }
+  list.sort((a, b) => b.updatedMs - a.updatedMs);
+  return {
+    backups: list.slice(0, 50),
+    folderUrl: folder.getUrl(),
+    folderName: folder.getName()
+  };
+}
+
+function adminCreateBackup(token, options) {
+  const actor = requireAuth_(token, 'Superadmin');
+  options = options || {};
+  const snapshot = buildBackupSnapshot_(actor);
+  const stamp = Utilities.formatDate(new Date(), CFG.TIME_ZONE, 'yyyyMMdd_HHmmss');
+  const safeName = sanitizeFileName_(snapshot.journalName || 'ELEMENTAR');
+  const fileName = 'Backup_' + safeName + '_' + stamp + '.json';
+  const jsonText = JSON.stringify(snapshot, null, 2);
+
+  let savedFile = null;
+  if (options.saveToDrive !== false) {
+    const folder = getBackupFolder_();
+    const created = folder.createFile(fileName, jsonText, 'application/json');
+    savedFile = { id: created.getId(), name: created.getName(), url: created.getUrl() };
+  }
+
+  return {
+    success: true,
+    fileName: fileName,
+    savedFile: savedFile,
+    backup: snapshot,
+    message: savedFile
+      ? 'Backup berhasil dibuat dan disimpan ke Google Drive (' + fileName + ').'
+      : 'Snapshot backup JSON berhasil dibuat.'
+  };
+}
+
+function adminCreateSpreadsheetCopy(token) {
+  requireAuth_(token, 'Superadmin');
+  const branding = getBrandingConfig_();
+  const folder = getBackupFolder_();
+  const stamp = Utilities.formatDate(new Date(), CFG.TIME_ZONE, 'yyyyMMdd_HHmmss');
+  const copyName = 'Salinan_Spreadsheet_' + sanitizeFileName_(branding.journalName) + '_' + stamp;
+  const copyFile = DriveApp.getFileById(CFG.SPREADSHEET_ID).makeCopy(copyName, folder);
+  return {
+    success: true,
+    file: { id: copyFile.getId(), name: copyFile.getName(), url: copyFile.getUrl() },
+    message: 'Salinan lengkap Google Spreadsheet berhasil dibuat di Google Drive.'
+  };
+}
+
+function adminRestoreBackup(token, payload) {
+  const actor = requireAuth_(token, 'Superadmin');
+  payload = payload || {};
+  let backupData = payload.backupData || null;
+
+  if (!backupData && payload.driveFileId) {
+    const file = DriveApp.getFileById(String(payload.driveFileId).trim());
+    if (file.getMimeType() === 'application/vnd.google-apps.spreadsheet') {
+      throw new Error('File Spreadsheet salinan dibuka langsung lewat Google Drive. Untuk restore otomatis ke database aktif, pilih file backup berformat .json.');
+    }
+    backupData = JSON.parse(file.getBlob().getDataAsString('UTF-8'));
+  }
+
+  if (!backupData || backupData.version !== 'ELEMENTAR_BACKUP_V1' || !backupData.sheets) {
+    throw new Error('Format file backup tidak valid. Gunakan file .json hasil backup ELEMENTAR_BACKUP_V1.');
+  }
+
+  const requestedSheets = Array.isArray(payload.sheets) && payload.sheets.length
+    ? payload.sheets
+    : Object.keys(backupData.sheets);
+
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(25000)) throw new Error('Sistem sedang sibuk. Coba restore kembali beberapa saat lagi.');
+
+  try {
+    // Buat safety snapshot otomatis sebelum menimpa data
+    const folder = getBackupFolder_();
+    const safetySnapshot = buildBackupSnapshot_(actor);
+    const stamp = Utilities.formatDate(new Date(), CFG.TIME_ZONE, 'yyyyMMdd_HHmmss');
+    folder.createFile('PreRestore_AutoSnapshot_' + stamp + '.json', JSON.stringify(safetySnapshot), 'application/json');
+
+    const ss = getSpreadsheet_();
+    const restoredNames = [];
+
+    requestedSheets.forEach(sheetName => {
+      const sheetPayload = backupData.sheets[sheetName];
+      if (!sheetPayload || !Array.isArray(sheetPayload.rows)) return;
+      const sh = getOrCreateSheet_(ss, sheetName);
+      sh.clearContents();
+      const rows = sheetPayload.rows;
+      if (rows.length && Array.isArray(rows[0]) && rows[0].length) {
+        const numRows = rows.length;
+        const numCols = Math.max.apply(null, rows.map(r => r.length));
+        if (sh.getMaxRows() < numRows) sh.insertRowsAfter(sh.getMaxRows(), numRows - sh.getMaxRows());
+        if (sh.getMaxColumns() < numCols) sh.insertColumnsAfter(sh.getMaxColumns(), numCols - sh.getMaxColumns());
+        const normalized = rows.map(r => {
+          const line = new Array(numCols).fill('');
+          for (let i = 0; i < r.length; i++) line[i] = deserializeCellFromBackup_(r[i]);
+          return line;
+        });
+        sh.getRange(1, 1, numRows, numCols).setValues(normalized);
+
+        if (Array.isArray(sheetPayload.richLinks)) {
+          sheetPayload.richLinks.forEach(link => {
+            if (link && link.row >= 1 && link.col >= 1 && link.url) {
+              try {
+                sh.getRange(link.row, link.col).setRichTextValue(makeLinkRichText_(link.text || link.url, link.url));
+              } catch (err) {}
+            }
+          });
+        }
+      }
+      restoredNames.push(sheetName);
+    });
+
+    const form = ss.getSheetByName(CFG.FORM_SHEET);
+    if (form) setupFormSheet_(form);
+    const settings = ss.getSheetByName(CFG.SETTINGS_SHEET);
+    if (settings) {
+      ensureDynamicSettingsSheet_(settings);
+      seedMissingDefaultSettings_(settings);
+    }
+    const users = ss.getSheetByName(CFG.USERS_SHEET);
+    if (users) setupUsersSheet_(users);
+
+    return {
+      success: true,
+      restoredSheets: restoredNames,
+      branding: getBrandingConfig_(),
+      message: 'Restore selesai (' + restoredNames.length + ' sheet dipulihkan). Snapshot pengaman sebelum restore juga otomatis disimpan di Google Drive.'
+    };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
 /* USER FORM API */
 function getPublicFormConfig() {
+  const branding = getBrandingConfig_();
   return {
-    journalName: 'ELEMENTAR',
-    journalSubtitle: 'Jurnal Pendidikan Dasar',
+    journalName: branding.journalName,
+    journalSubtitle: branding.journalSubtitle,
     copyrightUrl: normalizeDocsTemplateUrl_(getSettingValue_(SETTING_KEYS.TEMPLATE_HAK_CIPTA)),
     maxUploadBytes: CFG.MAX_UPLOAD_BYTES,
-    logoDataUri: getLogoDataUri_()
+    logoDataUri: branding.logoDataUri,
+    branding: branding
   };
 }
 
@@ -1183,6 +1599,7 @@ function adminDeleteUser(token, userId) {
 function adminGetSettings(token) {
   requireAuth_(token, 'Superadmin');
   const sheet = getSettingsSheetReady_();
+  seedMissingDefaultSettings_(sheet);
   return {
     settings: readAllSettings_(sheet),
     supportedTokens: KNOWN_MERGE_TOKENS
@@ -1356,9 +1773,10 @@ function getAdminProcessProgress(token, progressId) {
 
 function adminGetDashboard(token, searchText) {
   const currentUser = requireAuth_(token);
+  const branding = getBrandingConfig_();
   const ss = getSpreadsheet_(), form = ss.getSheetByName(CFG.FORM_SHEET), authorSheet = ss.getSheetByName(CFG.AUTHORS_SHEET);
   if (!form || form.getLastRow() < CFG.DATA_START_ROW) {
-    return { currentUser: currentUser, stats: { total: 0, waiting: 0, accepted: 0, loaIssued: 0, invoiceIssued: 0, receiptIssued: 0 }, records: [], totalFiltered: 0, hasQueued: false };
+    return { currentUser: currentUser, branding: branding, stats: { total: 0, waiting: 0, accepted: 0, loaIssued: 0, invoiceIssued: 0, receiptIssued: 0 }, records: [], totalFiltered: 0, hasQueued: false };
   }
 
   const C = getFormColMap_(form);
@@ -1435,7 +1853,7 @@ function adminGetDashboard(token, searchText) {
   if (q) {
     filtered = filtered.filter(x => [x.registration, x.email, x.title, x.authors.join(' '), x.correspondingAuthor, x.correspondingInstitution, x.verification, x.loaStatus, x.invoiceStatus, x.receiptStatus].join(' ').toLowerCase().indexOf(q) !== -1);
   }
-  return { currentUser: currentUser, stats: stats, records: filtered.slice(0, 300), totalFiltered: filtered.length, hasQueued: hasQueued };
+  return { currentUser: currentUser, branding: branding, stats: stats, records: filtered.slice(0, 300), totalFiltered: filtered.length, hasQueued: hasQueued };
 }
 
 /**
@@ -2125,13 +2543,14 @@ function sendDocumentEmail_(sheet, row, type, pdfUrl, statusUrl) {
   body = body.replace(/\binstansi\b/gi, 'Institusi').replace(/<a\b(?=[^>]*(?:page=status|[?&]v=|verifikasi|sistem[ _-]*tampilan))[^>]*>[\s\S]*?<\/a>/gi, '').replace(/https?:\/\/[^\s<"']*(?:page=status|[?&]v=)[^\s<"']*/gi, '');
   body = body.replace(/<(p|div|li)[^>]*>[\s\S]*?(halaman\s+verifikasi|link\s+sistem\s+tampilan)[\s\S]*?<\/\1>/gi, '').replace(/halaman\s+verifikasi[^<\n]*/gi, '').replace(/link\s+sistem\s+tampilan[^<\n]*/gi, '').replace(/\{\{Link Sistem Tampilan\}\}/g, '');
 
+  const branding = getBrandingConfig_();
   const html = '<div style="font-family:Arial,sans-serif;color:#23364d;line-height:1.7;max-width:640px;margin:auto">' +
-    '<div style="background:#17365D;color:#fff;padding:22px 26px;border-radius:12px 12px 0 0"><div style="font-size:20px;font-weight:800;letter-spacing:1px">ELEMENTAR</div><div style="font-size:12px;color:#d9e8f6">Jurnal Pendidikan Dasar</div></div>' +
-    '<div style="padding:24px;border:1px solid #e0e8f0;border-top:0;border-radius:0 0 12px 12px"><div>' + body.replace(/\n/g, '<br>') + '</div><p style="margin:24px 0"><a href="' + escapeHtml_(pdfUrl) + '" style="background:#2368D8;color:#fff;text-decoration:none;padding:12px 18px;border-radius:8px;font-weight:bold;display:inline-block">' + config.button + '</a></p><p style="font-size:12px;color:#718096">Email ini dikirim otomatis oleh sistem administrasi ELEMENTAR.</p></div></div>';
+    '<div style="background:' + branding.primaryColor + ';color:#fff;padding:22px 26px;border-radius:12px 12px 0 0"><div style="font-size:20px;font-weight:800;letter-spacing:1px">' + escapeHtml_(branding.journalName) + '</div><div style="font-size:12px;color:#d9e8f6">' + escapeHtml_(branding.journalSubtitle) + '</div></div>' +
+    '<div style="padding:24px;border:1px solid #e0e8f0;border-top:0;border-radius:0 0 12px 12px"><div>' + body.replace(/\n/g, '<br>') + '</div><p style="margin:24px 0"><a href="' + escapeHtml_(pdfUrl) + '" style="background:' + branding.accentColor + ';color:#fff;text-decoration:none;padding:12px 18px;border-radius:8px;font-weight:bold;display:inline-block">' + config.button + '</a></p><p style="font-size:12px;color:#718096">Email ini dikirim otomatis oleh sistem administrasi ' + escapeHtml_(branding.journalName) + '.</p></div></div>';
 
   const now = dateTimeId_(new Date());
   try {
-    MailApp.sendEmail({ to: email, subject: subject, htmlBody: html, name: 'ELEMENTAR | Jurnal Pendidikan Dasar' });
+    MailApp.sendEmail({ to: email, subject: subject, htmlBody: html, name: branding.journalName + ' | ' + branding.journalSubtitle });
     sheet.getRange(row, config.statusCol).setValue('Terkirim - Email: ' + email + ' - ' + dateTimeId_(new Date()) + ' WIB');
   } catch (err) {
     sheet.getRange(row, config.statusCol).setValue('Gagal - ' + errorMessage_(err) + ' - ' + now + ' WIB');
@@ -2139,36 +2558,72 @@ function sendDocumentEmail_(sheet, row, type, pdfUrl, statusUrl) {
   }
 }
 
-/* QR PUBLIC VERIFICATION */
+/* QR PUBLIC VERIFICATION (STATELESS HMAC-SHA256 + KOMPATIBEL LEGACY) */
+function getQrHmacSecret_() {
+  const props = PropertiesService.getScriptProperties();
+  let secret = props.getProperty('QR_HMAC_SECRET');
+  if (!secret) {
+    secret = CFG.SPREADSHEET_ID + '|' + Utilities.getUuid();
+    props.setProperty('QR_HMAC_SECRET', secret);
+  }
+  return secret;
+}
+
+function computeQrHmac_(type, reg) {
+  const raw = String(type || 'loa').toLowerCase() + '|' + String(reg || '').trim();
+  const sigBytes = Utilities.computeHmacSha256Signature(raw, getQrHmacSecret_());
+  return sigBytes.slice(0, 8).map(b => {
+    const n = b < 0 ? b + 256 : b;
+    return ('0' + n.toString(16)).slice(-2);
+  }).join('');
+}
+
 function getOrCreateQrToken_(type, reg) {
-  const key = 'QR_' + String(type).toUpperCase() + '_' + reg, props = PropertiesService.getScriptProperties();
-  let token = props.getProperty(key);
-  if (!token) { token = Utilities.getUuid() + Utilities.getUuid(); props.setProperty(key, token); }
-  return token;
+  // Stateless HMAC-SHA256: tidak menyimpan token per-dokumen ke Script Properties
+  return computeQrHmac_(type, reg);
 }
 
 function buildStatusUrl_(type, reg, token) {
   const base = getSettingValue_(SETTING_KEYS.WEBAPP_FORM_URL) || ScriptApp.getService().getUrl();
   if (!base) throw new Error('Web App belum di-deploy.');
-  const normalized = String(type || 'loa').toLowerCase(), props = PropertiesService.getScriptProperties(), codeKey = 'SHORT_STATUS_CODE_' + normalized.toUpperCase() + '_' + String(reg);
-  let code = props.getProperty(codeKey);
-  if (!code) { code = Utilities.getUuid().replace(/-/g, '').substring(0, 8).toLowerCase(); props.setProperty(codeKey, code); }
-  props.setProperty('SHORT_STATUS_' + code, JSON.stringify({ type: normalized, reg: String(reg), token: String(token) }));
-  return base + '?v=' + encodeURIComponent(code);
+  const normalized = String(type || 'loa').toLowerCase();
+  const sig = String(token || '').trim() || computeQrHmac_(normalized, reg);
+  const compactType = normalized === 'invoice' ? 'inv' : (normalized === 'receipt' ? 'rec' : 'loa');
+  // Format ringkas stateless: ?v=loa.Elementar-001.<16-hex-hmac> (tanpa memenuhi Script Properties)
+  const payload = compactType + '.' + String(reg).trim() + '.' + sig;
+  return base + '?v=' + encodeURIComponent(payload);
 }
 
 function resolveShortStatus_(code) {
-  const key = String(code || '').trim(); if (!/^[a-z0-9]{6,12}$/i.test(key)) return null;
-  const raw = PropertiesService.getScriptProperties().getProperty('SHORT_STATUS_' + key);
-  if (!raw) return null;
-  try { return JSON.parse(raw); } catch (err) { return null; }
+  const key = String(code || '').trim();
+  if (!key) return null;
+
+  // 1. Format stateless baru: <loa|inv|rec>.<reg>.<hmac>
+  const dotMatch = key.match(/^(loa|inv|invoice|rec|receipt)\.([^.]+)\.([a-f0-9]{12,64})$/i);
+  if (dotMatch) {
+    const t = dotMatch[1].toLowerCase();
+    const type = t === 'inv' || t === 'invoice' ? 'invoice' : (t === 'rec' || t === 'receipt' ? 'receipt' : 'loa');
+    return { type: type, reg: dotMatch[2], token: dotMatch[3].toLowerCase() };
+  }
+
+  // 2. Fallback kompatibilitas kode pendek lama di Script Properties
+  if (/^[a-z0-9]{6,12}$/i.test(key)) {
+    const raw = PropertiesService.getScriptProperties().getProperty('SHORT_STATUS_' + key);
+    if (!raw) return null;
+    try { return JSON.parse(raw); } catch (err) { return null; }
+  }
+  return null;
 }
 
 function renderPublicStatusPage_(type, registration, token) {
   const requested = String(type || 'loa').toLowerCase(), safeType = ['invoice', 'receipt'].indexOf(requested) >= 0 ? requested : 'loa', reg = String(registration || '').trim();
   if (!reg || !token) return statusPageHtml_({ heading: 'Tautan verifikasi tidak lengkap', description: 'QR Code atau tautan yang digunakan tidak memiliki informasi yang cukup.', status: 'Tautan tidak valid', tone: 'rejected' });
-  const expected = PropertiesService.getScriptProperties().getProperty('QR_' + safeType.toUpperCase() + '_' + reg);
-  if (!expected || expected !== token) return statusPageHtml_({ heading: 'Verifikasi tidak berhasil', description: 'Token verifikasi tidak cocok.', status: 'Verifikasi gagal', tone: 'rejected' });
+  const expectedHmac = computeQrHmac_(safeType, reg);
+  const legacyExpected = PropertiesService.getScriptProperties().getProperty('QR_' + safeType.toUpperCase() + '_' + reg);
+  const cleanToken = String(token).trim();
+  const isValidToken = cleanToken.toLowerCase() === expectedHmac || (legacyExpected && legacyExpected === cleanToken);
+  if (!isValidToken) return statusPageHtml_({ heading: 'Verifikasi tidak berhasil', description: 'Token verifikasi tidak cocok.', status: 'Verifikasi gagal', tone: 'rejected' });
+
   const sh = getSpreadsheet_().getSheetByName(CFG.FORM_SHEET), rr = findRowByRegistration_(sh, reg);
   if (!rr) return statusPageHtml_({ heading: 'Data tidak ditemukan', description: 'Nomor registrasi tidak ditemukan.', status: 'Data tidak ditemukan', tone: 'rejected' });
   const d = getRecordData_(sh, rr);
@@ -2221,21 +2676,22 @@ function statusPageHtml_(d) {
       (d.pdfPreviewUrl ? '<iframe title="Pratinjau PDF" src="' + escapeHtml_(d.pdfPreviewUrl) + '" loading="lazy"></iframe>' : '<div class="preview-fallback">Pratinjau tidak tersedia.</div>') +
       '<div class="pdf-modal-actions"><a href="' + escapeHtml_(d.downloadUrl) + '" target="_blank" rel="noopener">Unduh PDF</a></div></div></div>'
     : (d.downloadWarning ? '<div class="download-warning">' + escapeHtml_(d.downloadWarning) + '</div>' : '');
-  const logo = getLogoDataUri_();
+  const branding = getBrandingConfig_();
+  const logo = branding.logoDataUri;
   const script = download ? '<script>(function(){var modal=document.getElementById("pdfPreviewModal");var open=document.getElementById("openPdfPreview");var close=document.getElementById("closePdfPreview");if(open&&modal)open.addEventListener("click",function(){modal.classList.add("show");});if(close&&modal)close.addEventListener("click",function(){modal.classList.remove("show");});if(modal)modal.addEventListener("click",function(e){if(e.target===modal)modal.classList.remove("show");});document.addEventListener("keydown",function(e){if(e.key==="Escape"&&modal)modal.classList.remove("show");});})();</script>' : '';
-  return '<!doctype html><html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#17365D"><title>Verifikasi Dokumen | ELEMENTAR</title><style>' +
+  return '<!doctype html><html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="' + branding.primaryColor + '"><title>Verifikasi Dokumen | ' + escapeHtml_(branding.journalName) + '</title><style>' +
     '*{box-sizing:border-box}body{margin:0;padding:25px 14px;background:radial-gradient(circle at 5% 5%,#e5efff,transparent 22rem),radial-gradient(circle at 95% 45%,#e0f7f6,transparent 22rem),#f3f6fb;color:#20334b;font-family:Arial,sans-serif}.shell{max-width:760px;margin:auto}' +
-    '.brand{display:flex;align-items:center;gap:12px;margin:0 0 17px;color:#17365D;font-weight:900;letter-spacing:.08em;font-size:12px}.brand img{width:44px;height:44px;object-fit:contain;border-radius:10px;background:#fff;padding:3px}' +
-    '.hero{padding:28px 30px;border-radius:18px;color:#fff;background:linear-gradient(115deg,#17365D,#2368D8 65%,#087F8C);box-shadow:0 16px 34px #17365d24}.eyebrow{font-size:10px;color:#a8e9e5;font-weight:900;letter-spacing:.14em}.hero h1{font-size:clamp(24px,5vw,34px);line-height:1.15;margin:10px 0}.hero p{font-size:13px;line-height:1.7;color:#e0eaf5;margin:0}' +
+    '.brand{display:flex;align-items:center;gap:12px;margin:0 0 17px;color:' + branding.primaryColor + ';font-weight:900;letter-spacing:.08em;font-size:12px}.brand img{width:44px;height:44px;object-fit:contain;border-radius:10px;background:#fff;padding:3px}' +
+    '.hero{padding:28px 30px;border-radius:18px;color:#fff;background:linear-gradient(115deg,' + branding.primaryColor + ',' + branding.accentColor + ' 65%,' + branding.secondaryColor + ');box-shadow:0 16px 34px #17365d24}.eyebrow{font-size:10px;color:#a8e9e5;font-weight:900;letter-spacing:.14em}.hero h1{font-size:clamp(24px,5vw,34px);line-height:1.15;margin:10px 0}.hero p{font-size:13px;line-height:1.7;color:#e0eaf5;margin:0}' +
     '.card{margin-top:16px;padding:22px;border:1px solid #dce5ef;border-radius:17px;background:#fff;box-shadow:0 12px 30px #17365d0c}.pill{display:inline-flex;padding:9px 12px;border-radius:99px;font-size:11px;font-weight:900}.success{color:#08775e;background:#e8f8f0}.pending{color:#93610c;background:#fff5dc}.rejected{color:#ad3541;background:#fff0f1}' +
-    '.details{margin-top:20px;padding:18px;border:1px solid #e5edf4;border-radius:13px;background:#f9fbfe}.label{font-size:10px;font-weight:900;letter-spacing:.12em;color:#2368a5;margin-bottom:12px}.article{font-size:17px;font-weight:850;line-height:1.5;color:#17365D;margin-bottom:14px}.row{display:grid;grid-template-columns:145px 1fr;gap:12px;padding:10px 0;border-top:1px solid #e8eef4;font-size:12px;line-height:1.5}.row span{color:#718096}.row strong{overflow-wrap:anywhere;color:#263c55}' +
-    '.download{margin-top:20px;padding-top:18px;border-top:1px solid #e6edf4}.download button,.pdf-modal-actions a{display:inline-block;padding:13px 18px;border:0;border-radius:9px;color:#fff;text-decoration:none;font-weight:900;font-size:13px;background:linear-gradient(105deg,#2368D8,#087F8C);cursor:pointer}.download-warning{margin-top:18px;padding:12px;border-radius:9px;background:#fff7e5;color:#8a5a13;font-size:11px;line-height:1.6}.foot{text-align:center;color:#8795a6;font-size:10px;line-height:1.6;margin:17px 0}.foot b{color:#536b84}' +
-    '.pdf-modal{display:none;position:fixed;z-index:50;inset:0;padding:18px;background:#0b1b30c9;align-items:center;justify-content:center}.pdf-modal.show{display:flex}.pdf-modal-card{width:min(980px,100%);height:min(88vh,820px);display:flex;flex-direction:column;padding:14px;border-radius:15px;background:#fff;box-shadow:0 25px 80px #0005}.pdf-modal-head{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:2px 2px 12px;color:#17365D;font-size:13px}.pdf-modal-head button{border:0;border-radius:8px;padding:8px 10px;background:#edf2f7;color:#52677f;cursor:pointer}.pdf-modal iframe{flex:1;width:100%;min-height:0;border:1px solid #e1e8f0;border-radius:8px;background:#f5f7fa}.preview-fallback{flex:1;display:grid;place-items:center;color:#718096;font-size:12px}.pdf-modal-actions{display:flex;justify-content:flex-end;padding-top:12px}.pdf-modal-actions a{font-size:11px}@media(max-width:520px){body{padding:14px 9px}.hero{padding:22px 19px}.card{padding:16px}.row{grid-template-columns:1fr;gap:3px}.article{font-size:15px}.pdf-modal{padding:6px}.pdf-modal-card{height:94vh;padding:9px}}' +
+    '.details{margin-top:20px;padding:18px;border:1px solid #e5edf4;border-radius:13px;background:#f9fbfe}.label{font-size:10px;font-weight:900;letter-spacing:.12em;color:' + branding.accentColor + ';margin-bottom:12px}.article{font-size:17px;font-weight:850;line-height:1.5;color:' + branding.primaryColor + ';margin-bottom:14px}.row{display:grid;grid-template-columns:145px 1fr;gap:12px;padding:10px 0;border-top:1px solid #e8eef4;font-size:12px;line-height:1.5}.row span{color:#718096}.row strong{overflow-wrap:anywhere;color:#263c55}' +
+    '.download{margin-top:20px;padding-top:18px;border-top:1px solid #e6edf4}.download button,.pdf-modal-actions a{display:inline-block;padding:13px 18px;border:0;border-radius:9px;color:#fff;text-decoration:none;font-weight:900;font-size:13px;background:linear-gradient(105deg,' + branding.accentColor + ',' + branding.secondaryColor + ');cursor:pointer}.download-warning{margin-top:18px;padding:12px;border-radius:9px;background:#fff7e5;color:#8a5a13;font-size:11px;line-height:1.6}.foot{text-align:center;color:#8795a6;font-size:10px;line-height:1.6;margin:17px 0}.foot b{color:#536b84}' +
+    '.pdf-modal{display:none;position:fixed;z-index:50;inset:0;padding:18px;background:#0b1b30c9;align-items:center;justify-content:center}.pdf-modal.show{display:flex}.pdf-modal-card{width:min(980px,100%);height:min(88vh,820px);display:flex;flex-direction:column;padding:14px;border-radius:15px;background:#fff;box-shadow:0 25px 80px #0005}.pdf-modal-head{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:2px 2px 12px;color:' + branding.primaryColor + ';font-size:13px}.pdf-modal-head button{border:0;border-radius:8px;padding:8px 10px;background:#edf2f7;color:#52677f;cursor:pointer}.pdf-modal iframe{flex:1;width:100%;min-height:0;border:1px solid #e1e8f0;border-radius:8px;background:#f5f7fa}.preview-fallback{flex:1;display:grid;place-items:center;color:#718096;font-size:12px}.pdf-modal-actions{display:flex;justify-content:flex-end;padding-top:12px}.pdf-modal-actions a{font-size:11px}@media(max-width:520px){body{padding:14px 9px}.hero{padding:22px 19px}.card{padding:16px}.row{grid-template-columns:1fr;gap:3px}.article{font-size:15px}.pdf-modal{padding:6px}.pdf-modal-card{height:94vh;padding:9px}}' +
     '</style></head><body><main class="shell">' +
-    '<div class="brand">' + (logo ? '<img src="' + logo + '" alt="Logo ELEMENTAR">' : '<strong>ELEMENTAR</strong>') + '<span>ELEMENTAR<br><small>Jurnal Pendidikan Dasar</small></span></div>' +
+    '<div class="brand">' + (logo ? '<img src="' + logo + '" alt="Logo ' + escapeHtml_(branding.journalName) + '">' : '<strong>' + escapeHtml_(branding.journalName) + '</strong>') + '<span>' + escapeHtml_(branding.journalName) + '<br><small>' + escapeHtml_(branding.journalSubtitle) + '</small></span></div>' +
     '<section class="hero"><div class="eyebrow">OFFICIAL DOCUMENT VERIFICATION</div><h1>' + escapeHtml_(d.heading || 'Verifikasi Dokumen') + '</h1><p>' + escapeHtml_(d.description || '') + '</p></section>' +
     '<section class="card"><span class="pill ' + tone + '">' + escapeHtml_(d.status || '-') + '</span>' + details + download + '</section>' +
-    '<div class="foot"><b>ELEMENTAR · Jurnal Pendidikan Dasar</b><br>Halaman verifikasi resmi dokumen yang diterbitkan oleh sistem administrasi ELEMENTAR.</div></main>' + script + '</body></html>';
+    '<div class="foot"><b>' + escapeHtml_(branding.journalName) + ' · ' + escapeHtml_(branding.journalSubtitle) + '</b><br>Halaman verifikasi resmi dokumen yang diterbitkan oleh sistem administrasi ' + escapeHtml_(branding.journalName) + '.</div></main>' + script + '</body></html>';
 }
 function rowHtml_(label, value) { return '<div class="row"><span>' + escapeHtml_(label) + '</span><strong>' + escapeHtml_(value) + '</strong></div>'; }
 
@@ -2362,12 +2818,30 @@ function extractFolderId_(value) {
   return '';
 }
 
-function getLogoBlob_() {
+function getLogoBlob_(sourceOverride) {
+  const src = String(sourceOverride || getSettingValue_(SETTING_KEYS.LOGO_SOURCE) || CFG.LOGO_FILE_ID).trim();
+  const driveId = extractDriveId_(src);
+  if (driveId) {
+    try { return DriveApp.getFileById(driveId).getBlob(); } catch (err) {}
+  }
+  if (/^https?:\/\//i.test(src)) {
+    try {
+      const resp = UrlFetchApp.fetch(src, { muteHttpExceptions: true });
+      if (resp.getResponseCode() === 200) return resp.getBlob();
+    } catch (err) {}
+  }
   try { return DriveApp.getFileById(CFG.LOGO_FILE_ID).getBlob(); } catch (err) { return null; }
 }
 
-function getLogoDataUri_() {
-  let blob = getLogoBlob_(); if (!blob) return '';
+function getLogoDataUri_(sourceOverride) {
+  const src = String(sourceOverride || getSettingValue_(SETTING_KEYS.LOGO_SOURCE) || CFG.LOGO_FILE_ID).trim();
+  const cacheKey = 'LOGO_URI_' + Utilities.computeDigest(Utilities.DigestAlgorithm.MD5, src).map(b => ('0' + ((b < 0 ? b + 256 : b).toString(16))).slice(-2)).join('');
+  try {
+    const cached = CacheService.getScriptCache().get(cacheKey);
+    if (cached) return cached;
+  } catch (err) {}
+
+  let blob = getLogoBlob_(src); if (!blob) return '';
   let bytes = blob.getBytes(), mime = String(blob.getContentType() || '').toLowerCase();
   if (bytes.length >= 8 && bytes[0] === -119 && bytes[1] === 80 && bytes[2] === 78 && bytes[3] === 71) mime = 'image/png';
   else if (bytes.length >= 3 && bytes[0] === -1 && bytes[1] === -40 && bytes[2] === -1) mime = 'image/jpeg';
@@ -2375,7 +2849,9 @@ function getLogoDataUri_() {
   else if (mime.indexOf('image/') !== 0) {
     try { blob = blob.getAs(MimeType.PNG); bytes = blob.getBytes(); mime = 'image/png'; } catch (err) { return ''; }
   }
-  return 'data:' + mime + ';base64,' + Utilities.base64Encode(bytes);
+  const uri = 'data:' + mime + ';base64,' + Utilities.base64Encode(bytes);
+  try { if (uri.length < 95000) CacheService.getScriptCache().put(cacheKey, uri, 3600); } catch (err) {}
+  return uri;
 }
 
 function setStatusLinkCell_(sheet, row, col, label, url) {

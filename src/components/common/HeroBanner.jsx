@@ -7,11 +7,11 @@ export default function HeroBanner({ eyebrow, title, description, badges = [] })
       initial={{ opacity: 0, y: 10 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.3 }}
-      className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-[#102A49] via-[#17365D] to-[#2368D8] px-6 py-7 text-white shadow-hero sm:px-10 sm:py-9"
+      className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-elementar-navyDark via-elementar-navy to-elementar-blue px-6 py-7 text-white shadow-hero sm:px-10 sm:py-9"
     >
       <div className="pointer-events-none absolute -right-20 -top-48 h-80 w-80 rounded-2xl border border-white/15 rotate-12" />
       <div className="pointer-events-none absolute right-24 -bottom-28 h-44 w-44 rounded-2xl border border-white/10 -rotate-12" />
-      <div className="pointer-events-none absolute inset-y-0 right-0 w-1/3 bg-gradient-to-l from-[#087F8C]/35 to-transparent" />
+      <div className="pointer-events-none absolute inset-y-0 right-0 w-1/3 bg-gradient-to-l from-elementar-teal/35 to-transparent" />
 
       <div className="relative z-10 max-w-2xl">
         <p className="m-0 text-[10px] font-black uppercase tracking-[0.18em] text-[#A9EAE5]">

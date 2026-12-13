@@ -6,16 +6,29 @@ import {
   Clock,
   FileCheck,
   FileText,
+  HardDriveDownload,
+  Menu,
+  Palette,
   Receipt,
   Settings2,
   ShieldCheck,
-  Users
+  UserCheck,
+  Users,
+  X
 } from 'lucide-react';
-import { ADMIN_TOKEN_KEY, ADMIN_USER_KEY, callGas, makeProgressId } from '../config/api';
+import {
+  ADMIN_TOKEN_KEY,
+  ADMIN_USER_KEY,
+  callGas,
+  DEFAULT_BRANDING,
+  makeProgressId
+} from '../config/api';
 import HeroBanner from '../components/common/HeroBanner';
 import ProgressOverlay from '../components/common/ProgressOverlay';
 import AdminEditorModal from '../components/admin/AdminEditorModal';
 import AdminLoginCard from '../components/admin/AdminLoginCard';
+import BackupRestorePanel from '../components/admin/BackupRestorePanel';
+import BrandingSettingsPanel from '../components/admin/BrandingSettingsPanel';
 import DrivePreviewModal from '../components/admin/DrivePreviewModal';
 import StatCard from '../components/admin/StatCard';
 import SubmissionsTable from '../components/admin/SubmissionsTable';
@@ -28,11 +41,18 @@ const BULK_STEPS = [
   '03 · Verifikasi dan menerbitkan LoA'
 ];
 
-export default function AdminDashboardPage({ token, currentUser, onAuthChange }) {
+export default function AdminDashboardPage({
+  token,
+  currentUser,
+  branding = DEFAULT_BRANDING,
+  onAuthChange,
+  onBrandingUpdated
+}) {
   const [loginLoading, setLoginLoading] = useState(false);
   const [loginError, setLoginError] = useState('');
 
   const [activeTab, setActiveTab] = useState('submissions');
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   const [stats, setStats] = useState({
     total: 0,
@@ -119,6 +139,9 @@ export default function AdminDashboardPage({ token, currentUser, onAuthChange })
           sessionStorage.setItem(ADMIN_USER_KEY, JSON.stringify(res.currentUser));
           onAuthChange(token, res.currentUser);
         }
+        if (res.branding && onBrandingUpdated) {
+          onBrandingUpdated(res.branding);
+        }
         setStats(res.stats || {});
         const nextRecords = res.records || [];
         setRecords(nextRecords);
@@ -142,7 +165,7 @@ export default function AdminDashboardPage({ token, currentUser, onAuthChange })
         if (!silent) setLoadingTable(false);
       }
     },
-    [token, searchText, handleLogout, onAuthChange]
+    [token, searchText, handleLogout, onAuthChange, onBrandingUpdated]
   );
 
   useEffect(() => {
@@ -151,7 +174,6 @@ export default function AdminDashboardPage({ token, currentUser, onAuthChange })
     }
   }, [token]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Auto-refresh status saat ada antrian background PDF & Email
   useEffect(() => {
     if (queueRefreshTimerRef.current) {
       clearTimeout(queueRefreshTimerRef.current);
@@ -322,12 +344,53 @@ export default function AdminDashboardPage({ token, currentUser, onAuthChange })
     }
   }
 
+  const sidebarItems = [
+    {
+      id: 'submissions',
+      label: 'Verifikasi & Pengajuan',
+      Icon: FileText,
+      badge: stats.waiting > 0 ? stats.waiting : null,
+      superadminOnly: false
+    },
+    {
+      id: 'users',
+      label: 'Kelola Pengguna',
+      Icon: Users,
+      superadminOnly: true
+    },
+    {
+      id: 'settings',
+      label: 'Template & Folder',
+      Icon: Settings2,
+      superadminOnly: true
+    },
+    {
+      id: 'branding',
+      label: 'Branding & Tema',
+      Icon: Palette,
+      superadminOnly: true
+    },
+    {
+      id: 'backup',
+      label: 'Backup & Restore',
+      Icon: HardDriveDownload,
+      superadminOnly: true
+    }
+  ].filter((item) => !item.superadminOnly || isSuperadmin);
+
+  const activeMenuItem = sidebarItems.find((i) => i.id === activeTab) || sidebarItems[0];
+
+  const handleSelectMenu = (id) => {
+    setActiveTab(id);
+    setMobileMenuOpen(false);
+  };
+
   return (
     <div className="space-y-5">
       <HeroBanner
-        eyebrow="EDITORIAL & PUBLICATION MANAGEMENT"
+        eyebrow={`${branding?.journalName || 'ELEMENTAR'} · ${branding?.journalSubtitle || 'Jurnal Pendidikan Dasar'}`}
         title={isSuperadmin ? 'Dashboard Superadmin Redaksi' : 'Dashboard Verifikator & Redaksi'}
-        description="Kelola verifikasi pembayaran, penerbitan otomatis LoA, Invoice, Kuitansi, akun verifikator, serta konfigurasi dinamis template dan folder Drive."
+        description="Kelola verifikasi pembayaran, penerbitan otomatis LoA, Invoice, Kuitansi, akun verifikator, identitas tema, template surat, dan backup database."
       />
 
       {!token ? (
@@ -341,133 +404,180 @@ export default function AdminDashboardPage({ token, currentUser, onAuthChange })
           initial={{ opacity: 0, y: 10 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.25 }}
-          className="space-y-5"
+          className="grid grid-cols-1 gap-5 lg:grid-cols-[260px_1fr] lg:items-start"
         >
-          {/* Navigasi Tab Role-Based */}
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200/90 bg-white/95 p-2 shadow-soft">
-            <div className="flex flex-wrap items-center gap-1.5">
-              <button
-                type="button"
-                onClick={() => setActiveTab('submissions')}
-                className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-extrabold transition ${
-                  activeTab === 'submissions'
-                    ? 'bg-elementar-navy text-white shadow-sm'
-                    : 'text-slate-600 hover:bg-slate-100'
-                }`}
-              >
-                <FileText className="h-4 w-4" />
-                <span>Verifikasi &amp; Pengajuan</span>
-              </button>
-
-              {isSuperadmin && (
-                <>
-                  <button
-                    type="button"
-                    onClick={() => setActiveTab('users')}
-                    className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-extrabold transition ${
-                      activeTab === 'users'
-                        ? 'bg-elementar-navy text-white shadow-sm'
-                        : 'text-slate-600 hover:bg-slate-100'
-                    }`}
-                  >
-                    <Users className="h-4 w-4" />
-                    <span>Kelola Pengguna</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => setActiveTab('settings')}
-                    className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-extrabold transition ${
-                      activeTab === 'settings'
-                        ? 'bg-elementar-navy text-white shadow-sm'
-                        : 'text-slate-600 hover:bg-slate-100'
-                    }`}
-                  >
-                    <Settings2 className="h-4 w-4" />
-                    <span>Template &amp; Folder</span>
-                  </button>
-                </>
-              )}
+          {/* Mobile Menu Toggle */}
+          <div className="flex items-center justify-between rounded-2xl border border-slate-200 bg-white px-4 py-3 shadow-soft lg:hidden">
+            <div className="flex items-center gap-2 text-xs font-extrabold text-elementar-navy">
+              {activeMenuItem && <activeMenuItem.Icon className="h-4 w-4 text-elementar-blue" />}
+              <span>{activeMenuItem?.label || 'Menu Dashboard'}</span>
             </div>
-
-            {currentUser && (
-              <div className="hidden items-center gap-1.5 px-3 text-[11px] font-bold text-slate-500 sm:inline-flex">
-                <ShieldCheck className="h-3.5 w-3.5 text-elementar-teal" />
-                <span>
-                  Masuk sebagai <b className="text-elementar-navy">{currentUser.name}</b> ({currentUser.role})
-                </span>
-              </div>
-            )}
+            <button
+              type="button"
+              onClick={() => setMobileMenuOpen((v) => !v)}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-bold text-elementar-navy"
+            >
+              {mobileMenuOpen ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
+              <span>{mobileMenuOpen ? 'Tutup' : 'Menu'}</span>
+            </button>
           </div>
 
-          {activeTab === 'submissions' && (
-            <>
-              {hasQueued && (
-                <div className="flex items-center gap-2.5 rounded-2xl border border-amber-200 bg-amber-50/90 px-4 py-3 text-xs font-semibold text-amber-900 shadow-sm">
-                  <Clock className="h-4 w-4 shrink-0 animate-spin text-amber-700" />
-                  <span>
-                    Ada dokumen berstatus <strong>Menunggu Proses</strong>. PDF dan pengiriman email sedang diproses otomatis oleh Google Apps Script; tabel akan diperbarui otomatis setiap 5 detik.
-                  </span>
+          {/* Sidebar Navigasi */}
+          <aside
+            className={`${
+              mobileMenuOpen ? 'block' : 'hidden'
+            } space-y-4 rounded-2xl border border-slate-200/90 bg-white/95 p-4 shadow-soft lg:sticky lg:top-6 lg:block`}
+          >
+            {currentUser && (
+              <div className="rounded-xl border border-slate-200 bg-slate-50/80 p-3">
+                <div className="flex items-center gap-2">
+                  <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-elementar-navy text-white">
+                    {isSuperadmin ? (
+                      <ShieldCheck className="h-4 w-4" />
+                    ) : (
+                      <UserCheck className="h-4 w-4" />
+                    )}
+                  </div>
+                  <div className="min-w-0">
+                    <div className="truncate text-xs font-extrabold text-elementar-navy">
+                      {currentUser.name || currentUser.username}
+                    </div>
+                    <div className="truncate text-[10px] font-bold text-elementar-teal">
+                      {currentUser.role}
+                    </div>
+                  </div>
                 </div>
-              )}
-
-              <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
-                <StatCard
-                  label="Total Pengajuan"
-                  value={stats.total}
-                  Icon={FileText}
-                  tintClass="bg-blue-50 text-elementar-blue"
-                />
-                <StatCard
-                  label="Menunggu Verifikasi"
-                  value={stats.waiting}
-                  Icon={Clock}
-                  tintClass="bg-amber-50 text-amber-700"
-                />
-                <StatCard
-                  label="Diterima"
-                  value={stats.accepted}
-                  Icon={CheckCircle2}
-                  tintClass="bg-emerald-50 text-emerald-700"
-                />
-                <StatCard
-                  label="LoA Terbit"
-                  value={stats.loaIssued}
-                  Icon={Award}
-                  tintClass="bg-cyan-50 text-elementar-teal"
-                />
-                <StatCard
-                  label="Invoice Terbit"
-                  value={stats.invoiceIssued}
-                  Icon={FileCheck}
-                  tintClass="bg-violet-50 text-violet-700"
-                />
-                <StatCard
-                  label="Kuitansi Terbit"
-                  value={stats.receiptIssued}
-                  Icon={Receipt}
-                  tintClass="bg-cyan-50 text-elementar-teal"
-                />
               </div>
+            )}
 
-              <SubmissionsTable
-                records={records}
-                totalFiltered={totalFiltered}
-                loading={loadingTable}
-                errorMessage={tableError}
-                searchText={searchText}
-                onSearchChange={handleSearchChange}
-                onRefresh={() => loadDashboard(searchText, false)}
-                onManage={(record) => {
-                  setEditorFeedback(null);
-                  setSelected(record);
+            <nav aria-label="Menu Sidebar Dashboard" className="space-y-1">
+              <div className="px-2 pb-1 text-[10px] font-black uppercase tracking-wider text-slate-400">
+                Navigasi Portal
+              </div>
+              {sidebarItems.map((item) => {
+                const isActive = activeTab === item.id;
+                const IconComp = item.Icon;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => handleSelectMenu(item.id)}
+                    className={`flex w-full items-center justify-between gap-2 rounded-xl px-3 py-2.5 text-left text-xs font-extrabold transition ${
+                      isActive
+                        ? 'bg-gradient-to-r from-elementar-navy to-elementar-blue text-white shadow-sm'
+                        : 'text-slate-600 hover:bg-slate-100 hover:text-elementar-navy'
+                    }`}
+                  >
+                    <span className="flex items-center gap-2.5">
+                      <IconComp className="h-4 w-4 shrink-0" />
+                      <span>{item.label}</span>
+                    </span>
+                    {item.badge !== undefined && item.badge !== null && (
+                      <span
+                        className={`rounded-lg px-2 py-0.5 text-[10px] font-black ${
+                          isActive
+                            ? 'bg-white/20 text-white'
+                            : 'bg-amber-100 text-amber-800'
+                        }`}
+                      >
+                        {item.badge}
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+            </nav>
+          </aside>
+
+          {/* Konten Utama */}
+          <div className="min-w-0 space-y-5">
+            {activeTab === 'submissions' && (
+              <>
+                {hasQueued && (
+                  <div className="flex items-center gap-2.5 rounded-2xl border border-amber-200 bg-amber-50/90 px-4 py-3 text-xs font-semibold text-amber-900 shadow-sm">
+                    <Clock className="h-4 w-4 shrink-0 animate-spin text-amber-700" />
+                    <span>
+                      Ada dokumen berstatus <strong>Menunggu Proses</strong>. PDF dan pengiriman email sedang diproses otomatis; tabel diperbarui setiap 5 detik.
+                    </span>
+                  </div>
+                )}
+
+                <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6">
+                  <StatCard
+                    label="Total Pengajuan"
+                    value={stats.total}
+                    Icon={FileText}
+                    tintClass="bg-blue-50 text-elementar-blue"
+                  />
+                  <StatCard
+                    label="Menunggu Verifikasi"
+                    value={stats.waiting}
+                    Icon={Clock}
+                    tintClass="bg-amber-50 text-amber-700"
+                  />
+                  <StatCard
+                    label="Diterima"
+                    value={stats.accepted}
+                    Icon={CheckCircle2}
+                    tintClass="bg-emerald-50 text-emerald-700"
+                  />
+                  <StatCard
+                    label="LoA Terbit"
+                    value={stats.loaIssued}
+                    Icon={Award}
+                    tintClass="bg-cyan-50 text-elementar-teal"
+                  />
+                  <StatCard
+                    label="Invoice Terbit"
+                    value={stats.invoiceIssued}
+                    Icon={FileCheck}
+                    tintClass="bg-violet-50 text-violet-700"
+                  />
+                  <StatCard
+                    label="Kuitansi Terbit"
+                    value={stats.receiptIssued}
+                    Icon={Receipt}
+                    tintClass="bg-cyan-50 text-elementar-teal"
+                  />
+                </div>
+
+                <SubmissionsTable
+                  records={records}
+                  totalFiltered={totalFiltered}
+                  loading={loadingTable}
+                  errorMessage={tableError}
+                  searchText={searchText}
+                  onSearchChange={handleSearchChange}
+                  onRefresh={() => loadDashboard(searchText, false)}
+                  onManage={(record) => {
+                    setEditorFeedback(null);
+                    setSelected(record);
+                  }}
+                />
+              </>
+            )}
+
+            {isSuperadmin && activeTab === 'users' && <UsersManagementPanel token={token} />}
+            {isSuperadmin && activeTab === 'settings' && <SystemSettingsPanel token={token} />}
+            {isSuperadmin && activeTab === 'branding' && (
+              <BrandingSettingsPanel
+                token={token}
+                branding={branding}
+                onBrandingUpdated={onBrandingUpdated}
+              />
+            )}
+            {isSuperadmin && activeTab === 'backup' && (
+              <BackupRestorePanel
+                token={token}
+                onRestored={(restoredBranding) => {
+                  if (restoredBranding && onBrandingUpdated) {
+                    onBrandingUpdated(restoredBranding);
+                  }
+                  loadDashboard('', false);
                 }}
               />
-            </>
-          )}
-
-          {isSuperadmin && activeTab === 'users' && <UsersManagementPanel token={token} />}
-          {isSuperadmin && activeTab === 'settings' && <SystemSettingsPanel token={token} />}
+            )}
+          </div>
         </motion.div>
       )}
 

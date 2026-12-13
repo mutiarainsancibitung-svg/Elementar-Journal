@@ -27,8 +27,15 @@ const CORE_KEYS = new Set([
   'FOLDER_KUITANSI',
   'FOLDER_BUKTI_BAYAR',
   'FOLDER_HAK_CIPTA',
+  'FOLDER_BACKUP',
   'WEBAPP_FORM_URL',
-  'WEBAPP_ADMIN_URL'
+  'WEBAPP_ADMIN_URL',
+  'JOURNAL_NAME',
+  'JOURNAL_SUBTITLE',
+  'LOGO_SOURCE',
+  'THEME_PRIMARY',
+  'THEME_ACCENT',
+  'THEME_SECONDARY'
 ]);
 
 export default function SystemSettingsPanel({ token }) {
@@ -222,7 +229,9 @@ export default function SystemSettingsPanel({ token }) {
     category: cat,
     items: settings.filter((s) => s.category === cat)
   }));
-  const otherItems = settings.filter((s) => !categories.includes(s.category));
+  const otherItems = settings.filter(
+    (s) => !categories.includes(s.category) && s.category !== 'Branding & Tema'
+  );
   if (otherItems.length) {
     grouped.push({ category: 'Lainnya', items: otherItems });
   }

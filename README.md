@@ -6,44 +6,41 @@ Portal pengajuan artikel dan dashboard redaksi berbasis **React.js (JSX)**, **Ta
 - **Form Pengajuan User**: `/` *(header bersih tanpa tombol/link menuju halaman admin)*
 - **Dashboard Admin / Verifikator**: `/admin`, `/?page=admin`, atau `/#/admin` *(diakses langsung lewat URL)*
 
-## Fitur Utama Versi Terbaru
-1. **Multi-Role (`Superadmin` & `Verifikator`)**:
-   - **Superadmin Utama** dapat login tanpa username (atau dengan username `superadmin`) memakai master password yang diatur via menu Spreadsheet **Sistem ELEMENTAR > Atur / Ganti Password Superadmin**.
-   - **Superadmin** dapat membuat, mengaktifkan/menonaktifkan, mengubah role, mereset password, dan menghapus akun pada tab **Kelola Pengguna** (tersimpan aman ter-hash di sheet `Akun Pengguna`).
-   - **Verifikator** hanya dapat mengakses tab **Verifikasi & Pengajuan** untuk memverifikasi pembayaran dan mengantrikan penerbitan dokumen.
+## Fitur Utama
+1. **Multi-Role (`Superadmin` & `Verifikator`) + Sidebar Dashboard**:
+   - **Superadmin** mengelola seluruh sistem melalui navigasi sidebar: `Verifikasi & Pengajuan`, `Kelola Pengguna`, `Template & Folder`, `Branding & Tema`, dan `Backup & Restore`.
+   - **Verifikator** hanya melihat menu `Verifikasi & Pengajuan`.
 2. **Verifikasi Cepat & Proses Otomatis di Latar Belakang**:
-   - Verifikator/Admin cukup memilih dokumen (`Invoice`, `Kuitansi`, `LoA`), mengisi data publikasi (jika menerbitkan LoA), lalu menekan **Verifikasi & Simpan (Proses Otomatis)**.
-   - Status langsung tersimpan (`Menunggu Proses`) dalam ~1–2 detik, sementara pembuatan PDF & pengiriman email dijalankan otomatis melalui **time-based trigger** Google Apps Script. Tabel dashboard melakukan *auto-refresh* setiap 5 detik sampai status berubah menjadi terbit & terkirim.
-3. **Konfigurasi Dinamis (`Template dan Simpan Data`) & Scanner Mail Merge**:
-   - Struktur sheet dimigrasi aman menjadi 8 kolom berbasis `Kode Key` (`TEMPLATE_LOA`, `FOLDER_LOA`, dst.) tanpa menghapus URL/link yang sudah berjalan.
-   - Superadmin dapat memperbarui template via **link Google Docs** maupun **upload file Word (`.docx`/`.doc`)** (otomatis dikonversi ke Google Docs via Drive API v3), membuat folder Google Drive baru, menambah parameter kustom, serta memindai placeholder `{{...}}` yang terbaca di header, body, dan footer dokumen.
-   - Pembacaan kolom di seluruh sheet (`Form LoA dan Invoice`, `Data Nomor Surat`, `Nama Penulis`, `Template Email`, `Akun Pengguna`) bersifat dinamis mengikuti nama header; kolom tambahan pada `Form LoA dan Invoice` otomatis tersedia sebagai placeholder `{{Nama Kolom}}`.
+   - Verifikator cukup mencentang dokumen (`Invoice`, `Kuitansi`, `LoA`), mengisi data publikasi jika menerbitkan LoA, lalu menekan **Verifikasi & Simpan (Proses Otomatis)**.
+   - Pembuatan PDF dan pengiriman email berjalan otomatis melalui trigger Google Apps Script; status pada dashboard diperbarui otomatis setiap 5 detik.
+3. **Konfigurasi Dinamis, Branding & Tema Global**:
+   - Struktur sheet `Template dan Simpan Data` berbasis `Kode Key` dinamis, mendukung edit link, upload file Word (`.docx`/`.doc` -> Google Docs), buat folder Drive, dan pemindaian placeholder Mail Merge `{{...}}`.
+   - Tab **Branding & Tema** memungkinkan Superadmin mengubah **Nama Jurnal**, **Subjudul**, **Logo** (upload gambar atau URL/ID Drive), dan **Warna Tema**, yang otomatis berlaku ke seluruh portal React, favicon, email notifikasi, dan halaman verifikasi QR.
+4. **Verifikasi QR Stateless (HMAC-SHA256)** & **Backup/Restore**:
+   - Tautan QR menggunakan tanda tangan HMAC-SHA256 (`?v=loa.Elementar-001.<signature>`) sehingga tidak memenuhi kuota `ScriptProperties`, tetap kompatibel dengan QR lama.
+   - Tab **Backup & Restore** memungkinkan ekspor/unduh JSON lengkap, duplikat Google Spreadsheet utuh di Drive, dan pemulihan sheet dengan snapshot pengaman otomatis sebelum restore.
 
 ## 1. Perbarui `Code.gs` & Jalankan Setup di Google Apps Script
 
 1. Buka editor Google Apps Script (`Code.gs`), lalu ganti seluruh isinya dengan [`appscript/Code.gs`](appscript/Code.gs) terbaru.
-2. Pastikan pada panel kiri **Services** di Apps Script, **Drive API (v3)** sudah ditambahkan/aktif (diperlukan untuk konversi upload `.docx` menjadi Google Docs).
-3. Jalankan fungsi `setupLoASystem()` satu kali dari editor Apps Script (atau dari Spreadsheet melalui menu **Sistem ELEMENTAR > 3. Setup / Perbarui Sistem (Mode Dinamis)**) agar sheet `Template dan Simpan Data` bermigrasi aman dan sheet `Akun Pengguna` terbentuk.
+2. Pastikan **Drive API (v3)** aktif di menu **Services** Apps Script.
+3. Jalankan `setupLoASystem()` satu kali dari editor Apps Script (atau menu **Sistem ELEMENTAR > 3. Setup / Perbarui Sistem (Mode Dinamis)** di Spreadsheet).
 4. Klik **Deploy > Manage deployments > ikon Edit > Version: New version > Deploy**:
    - **Execute as**: `Me`
-   - **Who has access**: `Anyone` *(Siapa saja, tanpa wajib login Google)*
+   - **Who has access**: `Anyone`
 
-## 2. Jalankan Secara Lokal
+## 2. Jalankan & Push ke GitHub
 
-```bash
+```powershell
+cd "D:\UIN JAKARTA\PGMI UIN JAKARTA\JURNAL ELEMENTAR\Contoh LoA\APLIKASI LoA\portal-loa"
 npm install
-npm run dev
-```
-
-## 3. Push ke GitHub & Deploy ke Cloudflare
-
-```bash
+npm run build
 git add .
-git commit -m "Upgrade RBAC Superadmin/Verifikator, verifikasi otomatis & template dinamis"
+git commit -m "Update sidebar, show/hide password, branding tema, QR HMAC & backup restore"
 git push -u origin main
 ```
 
 Di Cloudflare Dashboard (**Workers & Pages > Create > Connect to Git**):
 - **Build command**: `npm run build`
-- **Deploy command**: `npx wrangler deploy` *(Workers)* atau **Build output directory**: `dist` *(Pages — sudah dilengkapi `public/_redirects` agar `/admin` tidak 404)*
+- **Deploy command**: `npx wrangler deploy` *(Workers)* atau **Build output directory**: `dist` *(Pages — dilengkapi `public/_redirects`)*
 - **Environment variables (opsional)**: `VITE_GAS_WEB_APP_URL` = URL `/exec` Anda

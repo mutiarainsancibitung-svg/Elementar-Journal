@@ -2,13 +2,23 @@
 @tailwind components;
 @tailwind utilities;
 
+:root {
+  --color-navy: 23 54 93;
+  --color-navy-dark: 16 42 73;
+  --color-blue: 35 104 216;
+  --color-teal: 8 127 140;
+  --color-aqua: 24 166 184;
+  --color-blue-csv: 35, 104, 216;
+  --color-aqua-csv: 24, 166, 184;
+}
+
 @layer base {
   body {
     font-family: Inter, "Segoe UI", Arial, sans-serif;
     background-color: #F3F6FB;
     background-image:
-      radial-gradient(circle at 4% 3%, rgba(35, 104, 216, 0.11), transparent 25rem),
-      radial-gradient(circle at 96% 42%, rgba(24, 166, 184, 0.10), transparent 23rem);
+      radial-gradient(circle at 4% 3%, rgba(var(--color-blue-csv), 0.11), transparent 25rem),
+      radial-gradient(circle at 96% 42%, rgba(var(--color-aqua-csv), 0.10), transparent 23rem);
     color: #26384D;
     min-height: 100vh;
   }
