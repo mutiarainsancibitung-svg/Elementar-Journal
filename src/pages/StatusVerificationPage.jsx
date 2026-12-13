@@ -75,7 +75,18 @@ export default function StatusVerificationPage({ queryParams, onBrandingLoaded }
         }
       />
 
-      {error && <StatusAlert variant="error">{error}</StatusAlert>}
+      {error && (
+        <StatusAlert variant="error">
+          <div>{error}</div>
+          {/getPublicVerificationStatus/i.test(error) && (
+            <div className="mt-1.5 text-[11px] opacity-90">
+              Backend Google Apps Script masih menjalankan versi lama. Salin isi terbaru file{' '}
+              <strong>Code.gs</strong> ke editor Google Apps Script lalu pilih{' '}
+              <strong>Deploy &gt; Manage deployments &gt; Edit &gt; New version &gt; Deploy</strong>.
+            </div>
+          )}
+        </StatusAlert>
+      )}
 
       <motion.section
         initial={{ opacity: 0, y: 10 }}

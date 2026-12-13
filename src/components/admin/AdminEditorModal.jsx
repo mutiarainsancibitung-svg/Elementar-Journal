@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { CheckCircle2, Clock, Eye, Play, UserCheck, X, Zap } from 'lucide-react';
+import { CheckCircle2, Clock, ExternalLink, Eye, Play, UserCheck, X, Zap } from 'lucide-react';
 import { PUBLICATION_MONTHS, safeDriveUrl } from '../../config/api';
 import StatusAlert from '../common/StatusAlert';
 import StatusPill from './StatusPill';
@@ -79,6 +79,12 @@ export default function AdminEditorModal({
     { label: 'PDF Invoice', url: safeDriveUrl(record.invoicePdfUrl) },
     { label: 'PDF Kuitansi', url: safeDriveUrl(record.receiptPdfUrl) }
   ].filter((d) => Boolean(d.url));
+
+  const verificationLinks = [
+    { label: 'Link Verifikasi LoA', url: record.loaStatusUrl },
+    { label: 'Link Verifikasi Invoice', url: record.invoiceStatusUrl },
+    { label: 'Link Verifikasi Kuitansi', url: record.receiptStatusUrl }
+  ].filter((item) => /^https?:\/\//i.test(String(item.url || '').trim()));
 
   const alertMessage = localError || (feedback && feedback.text);
   const alertVariant = localError
@@ -211,6 +217,22 @@ export default function AdminEditorModal({
                 ))
               )}
             </div>
+            {verificationLinks.length > 0 && (
+              <div className="mt-2.5 flex flex-wrap gap-2">
+                {verificationLinks.map((item) => (
+                  <a
+                    key={item.label}
+                    href={item.url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-teal-200 bg-teal-50/70 px-3 py-1.5 text-[11px] font-bold text-elementar-teal transition hover:bg-teal-100/70"
+                  >
+                    <ExternalLink className="h-3 w-3" />
+                    <span>{item.label}</span>
+                  </a>
+                ))}
+              </div>
+            )}
           </div>
 
           {/* Ringkasan Status Saat Ini */}

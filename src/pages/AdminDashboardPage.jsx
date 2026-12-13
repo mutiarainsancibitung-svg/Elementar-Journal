@@ -221,12 +221,13 @@ export default function AdminDashboardPage({
 
   async function handleQueueVerification(actions, updates) {
     if (!selected) return;
+    const targetReg = selected.registration;
     setEditorBusy(true);
     setEditorFeedback(null);
     try {
       const res = await callGas('adminQueueVerification', {
         token,
-        registration: selected.registration,
+        registration: targetReg,
         actions,
         updates
       });
@@ -234,9 +235,28 @@ export default function AdminDashboardPage({
         type: 'ok',
         text:
           res?.message ||
-          'Verifikasi tersimpan. Pembuatan PDF dan email berjalan otomatis di latar belakang.'
+          'Verifikasi tersimpan. Pembuatan PDF dan email sedang diproses di latar belakang.'
       });
       await loadDashboard(searchText, true);
+
+      if (res?.queued) {
+        // Jalankan langsung secara senyap di latar belakang agar secepat mode sinkron tanpa overlay proses
+        callGas('adminProcessQueueRow', {
+          token,
+          registration: targetReg
+        })
+          .then((bgRes) => {
+            loadDashboard(searchText, true);
+            if (bgRes && Array.isArray(bgRes.errors) && bgRes.errors.length > 0) {
+              setEditorFeedback({ type: 'error', text: bgRes.errors.join(' | ') });
+            }
+          })
+          .catch((bgErr) => {
+            loadDashboard(searchText, true);
+            const errMsg = bgErr && bgErr.message ? bgErr.message : String(bgErr || '');
+            if (errMsg) setEditorFeedback({ type: 'error', text: errMsg });
+          });
+      }
     } catch (err) {
       const msg = err && err.message ? err.message : String(err);
       setEditorFeedback({ type: 'error', text: msg });

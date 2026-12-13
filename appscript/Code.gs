@@ -147,6 +147,7 @@ function doPost(e) {
 
     // Aksi verifikasi cepat (simpan & antri latar belakang)
     else if (action === 'adminQueueVerification') data = adminQueueVerification(body.token, body.registration, body.actions, body.updates);
+    else if (action === 'adminProcessQueueRow') data = adminProcessQueueRow(body.token, body.registration);
     // Kompatibilitas aksi langsung
     else if (action === 'adminIssueLoA') data = adminIssueLoA(body.token, body.registration, body.updates, body.progressId);
     else if (action === 'adminSendInvoice') data = adminSendInvoice(body.token, body.registration, body.progressId);
@@ -512,6 +513,14 @@ function setupFormSheet_(sheet) {
   syncStatusHighlights_(sheet);
 }
 
+function ensureQrColumnsAndRefreshMap_(sheet) {
+  let C = getFormColMap_(sheet);
+  if (C.LOA_QR && C.INVOICE_QR && C.RECEIPT_QR) return C;
+  ensureQrColumnsInFormSheet_(sheet);
+  SpreadsheetApp.flush();
+  return getFormColMap_(sheet);
+}
+
 function ensureQrColumnsInFormSheet_(sheet) {
   const specs = [
     { targetKey: 'LOA_QR', afterKey: 'LOA_STATUS_URL', header: 'QR Code LoA' },
@@ -525,6 +534,13 @@ function ensureQrColumnsInFormSheet_(sheet) {
     if (!afterCol) return;
     sheet.insertColumnAfter(afterCol);
     const newCol = afterCol + 1;
+    try {
+      const topLeft = sheet.getRange(1, afterCol);
+      const topNew = sheet.getRange(1, newCol);
+      if (!topNew.isPartOfMerge()) {
+        topNew.setBackground(topLeft.getBackground() || '#17365D').setFontColor('#FFFFFF').setFontWeight('bold');
+      }
+    } catch (err) {}
     const headerCell = sheet.getRange(CFG.HEADER_ROW, newCol);
     headerCell.setValue(spec.header)
       .setBackground('#EAF0F7')
@@ -542,16 +558,23 @@ function ensureQrColumnsInFormSheet_(sheet) {
 function syncExistingQrFormulasInFormSheet_(sheet) {
   const last = sheet.getLastRow();
   if (last < CFG.DATA_START_ROW) return;
-  const C = getFormColMap_(sheet);
+  const C = ensureQrColumnsAndRefreshMap_(sheet);
   for (let row = CFG.DATA_START_ROW; row <= last; row++) {
+    const reg = String(sheet.getRange(row, C.REGISTRATION).getDisplayValue() || '').trim();
     const items = [
-      { linkCol: C.LOA_STATUS_URL, qrCol: C.LOA_QR },
-      { linkCol: C.INVOICE_STATUS_URL, qrCol: C.INVOICE_QR },
-      { linkCol: C.RECEIPT_STATUS_URL, qrCol: C.RECEIPT_QR }
+      { type: 'loa', statusCol: C.LOA_STATUS, doneText: 'LoA Terbit', label: 'Lihat LoA', linkCol: C.LOA_STATUS_URL, qrCol: C.LOA_QR },
+      { type: 'invoice', statusCol: C.INVOICE_STATUS, doneText: 'Invoice Terbit', label: 'Lihat Invoice', linkCol: C.INVOICE_STATUS_URL, qrCol: C.INVOICE_QR },
+      { type: 'receipt', statusCol: C.RECEIPT_STATUS, doneText: 'Kuitansi Terbit', label: 'Lihat Kuitansi', linkCol: C.RECEIPT_STATUS_URL, qrCol: C.RECEIPT_QR }
     ];
     items.forEach(it => {
       if (!it.linkCol || !it.qrCol) return;
-      const url = getCellLink_(sheet, row, it.linkCol);
+      let url = getCellLink_(sheet, row, it.linkCol);
+      const statusVal = it.statusCol ? String(sheet.getRange(row, it.statusCol).getDisplayValue() || '').trim() : '';
+      if (!url && reg && statusVal === it.doneText) {
+        const token = getOrCreateQrToken_(it.type, reg);
+        url = buildStatusUrl_(it.type, reg, token);
+        setStatusLinkCell_(sheet, row, it.linkCol, it.label, url);
+      }
       if (url && !String(sheet.getRange(row, it.qrCol).getFormula() || '').trim()) {
         setQrFormulaCell_(sheet, row, it.qrCol, url);
       }
@@ -2152,7 +2175,7 @@ function adminQueueVerification(token, registration, actions, updates) {
   if (!lock.tryLock(10000)) throw new Error('Sistem sedang sibuk. Coba simpan kembali beberapa detik lagi.');
   try {
     const form = getSpreadsheet_().getSheetByName(CFG.FORM_SHEET);
-    const C = getFormColMap_(form);
+    const C = ensureQrColumnsAndRefreshMap_(form);
     const row = findRowByRegistration_(form, reg);
     if (!row) throw new Error('Data pengajuan tidak ditemukan.');
 
@@ -2220,6 +2243,80 @@ function adminQueueVerification(token, registration, actions, updates) {
       queued: true,
       scheduled: scheduled,
       message: 'Verifikasi tersimpan (' + queuedLabels.join(', ') + '). Pembuatan PDF dan pengiriman email sedang diproses otomatis di latar belakang.'
+    };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function adminProcessQueueRow(token, registration) {
+  requireAuth_(token);
+  const reg = String(registration || '').trim();
+  if (!reg) throw new Error('Nomor registrasi tidak valid.');
+
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(25000)) {
+    return { success: true, deferred: true, message: 'Sedang diproses oleh antrian lain.' };
+  }
+
+  const processed = [];
+  const errors = [];
+  try {
+    const form = getSpreadsheet_().getSheetByName(CFG.FORM_SHEET);
+    const C = ensureQrColumnsAndRefreshMap_(form);
+    const row = findRowByRegistration_(form, reg);
+    if (!row) throw new Error('Data pengajuan tidak ditemukan.');
+
+    const tasks = [
+      { kind: 'Invoice', actionCol: C.INVOICE_ACTION, expected: 'Kirim', statusCol: C.INVOICE_STATUS, done: 'Invoice Terbit', emailCol: C.INVOICE_EMAIL_STATUS, pdfCol: C.INVOICE_PDF_URL },
+      { kind: 'Kuitansi', actionCol: C.RECEIPT_ACTION, expected: 'Kirim', statusCol: C.RECEIPT_STATUS, done: 'Kuitansi Terbit', emailCol: C.RECEIPT_EMAIL_STATUS, pdfCol: C.RECEIPT_PDF_URL },
+      { kind: 'LoA', actionCol: C.VERIFICATION, expected: 'Diterima', statusCol: C.LOA_STATUS, done: 'LoA Terbit', emailCol: C.LOA_EMAIL_STATUS, pdfCol: C.LOA_PDF_URL }
+    ];
+
+    tasks.forEach(task => {
+      if (!task.actionCol) return;
+      const act = String(form.getRange(row, task.actionCol).getValue() || '').trim();
+      if (act !== task.expected) return;
+      const st = String(form.getRange(row, task.statusCol).getValue() || '').trim();
+      const em = String(form.getRange(row, task.emailCol).getValue() || '').trim();
+      const pdf = String(form.getRange(row, task.pdfCol).getValue() || '').trim();
+      if (st === task.done && em.startsWith('Terkirim -') && isDriveFileUrl_(pdf)) return;
+      try {
+        processSheetStatusAction_(form, row, task.actionCol);
+        processed.push(task.kind);
+      } catch (err) {
+        errors.push(task.kind + ': ' + errorMessage_(err));
+      }
+    });
+
+    SpreadsheetApp.flush();
+
+    // Hapus trigger cadangan jika sudah tidak ada baris berstatus Menunggu Proses
+    const last = form.getLastRow();
+    let stillQueued = false;
+    if (last >= CFG.DATA_START_ROW) {
+      const checkCols = [C.LOA_STATUS, C.INVOICE_STATUS, C.RECEIPT_STATUS].filter(Boolean);
+      for (let i = 0; i < checkCols.length; i++) {
+        const vals = form.getRange(CFG.DATA_START_ROW, checkCols[i], last - CFG.DATA_START_ROW + 1, 1).getDisplayValues();
+        if (vals.some(v => String(v[0] || '').trim() === 'Menunggu Proses')) {
+          stillQueued = true;
+          break;
+        }
+      }
+    }
+    if (!stillQueued) {
+      ScriptApp.getProjectTriggers().forEach(t => {
+        if (t.getHandlerFunction() === 'processQueuedDocumentsWorker') {
+          try { ScriptApp.deleteTrigger(t); } catch (err) {}
+        }
+      });
+    }
+
+    return {
+      success: errors.length === 0,
+      processed: processed,
+      errors: errors,
+      message: processed.length ? 'Selesai diproses (' + processed.join(', ') + ').' : 'Antrian sudah selesai diproses.'
     };
   } finally {
     lock.releaseLock();
@@ -2642,7 +2739,7 @@ function invalidateQrTokensForRegistration_(registration) {
 
 /* DOCUMENT GENERATORS (LoA, INVOICE, KUITANSI) */
 function processLoA_(sheet, row) {
-  const C = getFormColMap_(sheet);
+  const C = ensureQrColumnsAndRefreshMap_(sheet);
   const reg = String(sheet.getRange(row, C.REGISTRATION).getValue() || '').trim();
   if (!reg || String(sheet.getRange(row, C.VERIFICATION).getValue() || '').trim() !== 'Diterima') return;
   const volume = String(sheet.getRange(row, C.VOLUME).getValue() || '').trim(), issue = String(sheet.getRange(row, C.ISSUE).getValue() || '').trim(), year = String(sheet.getRange(row, C.PUBLICATION_YEAR).getValue() || '').trim(), month = String(sheet.getRange(row, C.PUBLICATION_MONTH).getValue() || '').trim();
@@ -2662,6 +2759,7 @@ function processLoA_(sheet, row) {
   appendDocumentNumberRecord_('LoA', loaNumber, pdfFile, getRecordData_(sheet, row));
   const emailStatus = String(sheet.getRange(row, C.LOA_EMAIL_STATUS).getValue() || '');
   if (!emailStatus.startsWith('Terkirim -')) sendDocumentEmail_(sheet, row, 'loa', pdfUrl, statusUrl);
+  SpreadsheetApp.flush();
 }
 
 function createLoaPdf_(sheet, row, statusUrl) {
@@ -2678,7 +2776,7 @@ function createLoaPdf_(sheet, row, statusUrl) {
 }
 
 function processInvoice_(sheet, row) {
-  const C = getFormColMap_(sheet);
+  const C = ensureQrColumnsAndRefreshMap_(sheet);
   const reg = String(sheet.getRange(row, C.REGISTRATION).getValue() || '').trim();
   if (!reg || String(sheet.getRange(row, C.INVOICE_ACTION).getValue() || '').trim() !== 'Kirim') return;
   setLetterDateIfEmpty_(sheet, row);
@@ -2696,6 +2794,7 @@ function processInvoice_(sheet, row) {
   appendDocumentNumberRecord_('Invoice', invoiceNumber, pdfFile, getRecordData_(sheet, row));
   const emailStatus = String(sheet.getRange(row, C.INVOICE_EMAIL_STATUS).getValue() || '');
   if (!emailStatus.startsWith('Terkirim -')) sendDocumentEmail_(sheet, row, 'invoice', pdfUrl, statusUrl);
+  SpreadsheetApp.flush();
 }
 
 function createInvoicePdf_(sheet, row, statusUrl) {
@@ -2712,7 +2811,7 @@ function createInvoicePdf_(sheet, row, statusUrl) {
 }
 
 function processReceipt_(sheet, row) {
-  const C = getFormColMap_(sheet);
+  const C = ensureQrColumnsAndRefreshMap_(sheet);
   const reg = String(sheet.getRange(row, C.REGISTRATION).getValue() || '').trim();
   if (!reg || String(sheet.getRange(row, C.RECEIPT_ACTION).getValue() || '').trim() !== 'Kirim') return;
   setLetterDateIfEmpty_(sheet, row);
@@ -2730,6 +2829,7 @@ function processReceipt_(sheet, row) {
   appendDocumentNumberRecord_('Kuitansi', receiptNumber, pdfFile, getRecordData_(sheet, row));
   const emailStatus = String(sheet.getRange(row, C.RECEIPT_EMAIL_STATUS).getValue() || '');
   if (!emailStatus.startsWith('Terkirim -')) sendDocumentEmail_(sheet, row, 'receipt', pdfUrl, statusUrl);
+  SpreadsheetApp.flush();
 }
 
 function createReceiptPdf_(sheet, row, statusUrl) {
@@ -3182,7 +3282,13 @@ function setQrFormulaCell_(sheet, row, col, url) {
   if (!col) return;
   if (!url) { sheet.getRange(row, col).clearContent(); return; }
   const safeUrl = String(url).replace(/"/g, '""');
-  sheet.getRange(row, col).setFormula('=IMAGE("https://quickchart.io/qr?text=" & ENCODEURL("' + safeUrl + '"))');
+  const cell = sheet.getRange(row, col);
+  cell.setFormula('=IMAGE("https://quickchart.io/qr?text=" & ENCODEURL("' + safeUrl + '"))')
+    .setHorizontalAlignment('center')
+    .setVerticalAlignment('middle');
+  try {
+    if (sheet.getRowHeight(row) < 72) sheet.setRowHeight(row, 72);
+  } catch (err) {}
 }
 
 function applyStatusHighlight_(sheet, row, col, value) {
