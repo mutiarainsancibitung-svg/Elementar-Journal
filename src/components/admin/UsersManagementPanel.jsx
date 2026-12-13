@@ -397,7 +397,7 @@ export default function UsersManagementPanel({ token, journalName = 'ELEMENTAR' 
               <span>Impor Excel (.xlsx)</span>
               <input
                 type="file"
-                accept=".xlsx"
+                accept=".xlsx,.xls,.csv"
                 className="hidden"
                 onChange={(e) => {
                   const file = e.target.files && e.target.files[0];
