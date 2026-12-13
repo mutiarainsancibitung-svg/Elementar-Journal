@@ -1,0 +1,25 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  body {
+    font-family: Inter, "Segoe UI", Arial, sans-serif;
+    background-color: #F3F6FB;
+    background-image:
+      radial-gradient(circle at 4% 3%, rgba(35, 104, 216, 0.11), transparent 25rem),
+      radial-gradient(circle at 96% 42%, rgba(24, 166, 184, 0.10), transparent 23rem);
+    color: #26384D;
+    min-height: 100vh;
+  }
+}
+
+.el-pdf-pages canvas {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  margin: 0 auto 14px;
+  background: #ffffff;
+  border-radius: 12px;
+  box-shadow: 0 2px 12px rgba(20, 40, 65, 0.13);
+}
