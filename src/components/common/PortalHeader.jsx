@@ -6,6 +6,7 @@ import { DEFAULT_BRANDING, FALLBACK_LOGO_URL } from '../../config/api';
 export default function PortalHeader({
   logoSrc,
   isAdmin = false,
+  isStatus = false,
   isAdminLoggedIn = false,
   currentUser = null,
   branding = DEFAULT_BRANDING,
@@ -44,7 +45,7 @@ export default function PortalHeader({
       {!isAdmin ? (
         <div className="hidden sm:inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-[10px] font-extrabold uppercase tracking-[0.08em] text-slate-600 shadow-sm">
           <span className="h-2 w-2 rounded-md bg-emerald-500" />
-          <span>Form Bukti Pembayaran Artikel</span>
+          <span>{isStatus ? 'Verifikasi Dokumen Resmi' : 'Form Bukti Pembayaran Artikel'}</span>
         </div>
       ) : (
         <div className="flex flex-wrap items-center gap-2.5">

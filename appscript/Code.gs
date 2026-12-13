@@ -37,9 +37,9 @@ const DEFAULT_FORM_HEADERS = [
   'Timestamp','Email','Judul Artikel','Nominal Yang Dibayarkan','Bukti Pembayaran',
   'Upload Surat Pernyataan Hak Cipta','Nomor Registrasi','Volume','Issue','Bulan Terbit','Tahun Terbit',
   'Nomor Surat','Tanggal Surat','Bulan Surat','Tahun Surat','Tanggal, Bulan, Tahun Surat',
-  'Nomor Surat LoA','Status Verifikasi','Status LoA','Link Sistem Tampilan LoA','Link PDF LoA','Status Email LoA',
-  'Nomor Surat Invoice','Aksi Invoice','Status Invoice','Link Sistem Tampilan Invoice','Link PDF Invoice','Status Email Invoice',
-  'Nomor Surat Kuitansi','Aksi Kuitansi','Status Kuitansi','Link Sistem Tampilan Kuitansi','Link PDF Kuitansi','Status Email Kuitansi'
+  'Nomor Surat LoA','Status Verifikasi','Status LoA','Link Sistem Tampilan LoA','QR Code LoA','Link PDF LoA','Status Email LoA',
+  'Nomor Surat Invoice','Aksi Invoice','Status Invoice','Link Sistem Tampilan Invoice','QR Code Invoice','Link PDF Invoice','Status Email Invoice',
+  'Nomor Surat Kuitansi','Aksi Kuitansi','Status Kuitansi','Link Sistem Tampilan Kuitansi','QR Code Kuitansi','Link PDF Kuitansi','Status Email Kuitansi'
 ];
 const AUTHOR_HEADERS = ['Nomor','Nama Penulis','Asal Institusi','Corresponding','Nomor Registrasi'];
 const NUMBER_HEADERS = ['Nomor','NomorSurat','Nomor Surat Lengkap','Jenis Surat','Nama File','Link Surat PDF'];
@@ -58,6 +58,7 @@ const SETTING_KEYS = Object.freeze({
   FOLDER_BUKTI_BAYAR: 'FOLDER_BUKTI_BAYAR',
   FOLDER_HAK_CIPTA: 'FOLDER_HAK_CIPTA',
   FOLDER_BACKUP: 'FOLDER_BACKUP',
+  PUBLIC_PORTAL_URL: 'PUBLIC_PORTAL_URL',
   WEBAPP_FORM_URL: 'WEBAPP_FORM_URL',
   WEBAPP_ADMIN_URL: 'WEBAPP_ADMIN_URL',
   JOURNAL_NAME: 'JOURNAL_NAME',
@@ -79,7 +80,8 @@ const DEFAULT_SETTINGS_SCHEMA = [
   { key: SETTING_KEYS.FOLDER_BUKTI_BAYAR, label: 'Folder Upload Bukti Pembayaran (Google Drive)', category: 'Folder Drive', match: /folder.*bukti\s*pembayaran/i, legacyRow: 9, defaultFolderName: 'ELEMENTAR - Bukti Pembayaran' },
   { key: SETTING_KEYS.FOLDER_HAK_CIPTA, label: 'Folder Upload Surat Pernyataan Hak Cipta (Google Drive)', category: 'Folder Drive', match: /folder.*hak\s*cipta/i, legacyRow: 10, defaultFolderName: 'ELEMENTAR - Surat Pernyataan Hak Cipta' },
   { key: SETTING_KEYS.FOLDER_BACKUP, label: 'Folder Backup Database (Google Drive)', category: 'Folder Drive', match: /folder.*backup/i, defaultFolderName: 'ELEMENTAR - Backup Database' },
-  { key: SETTING_KEYS.WEBAPP_FORM_URL, label: 'URL Web App Form', category: 'Konfigurasi', match: /url.*web\s*app\s*form/i, legacyRow: 11 },
+  { key: SETTING_KEYS.PUBLIC_PORTAL_URL, label: 'URL Web Portal Publik (Link Verifikasi & QR)', category: 'Konfigurasi', match: /url.*portal\s*publik/i, defaultValue: '' },
+  { key: SETTING_KEYS.WEBAPP_FORM_URL, label: 'URL Web App Form (Apps Script)', category: 'Konfigurasi', match: /url.*web\s*app\s*form/i, legacyRow: 11 },
   { key: SETTING_KEYS.WEBAPP_ADMIN_URL, label: 'URL Dashboard Admin', category: 'Konfigurasi', match: /url.*dashboard\s*admin/i, legacyRow: 12 },
   { key: SETTING_KEYS.JOURNAL_NAME, label: 'Nama Jurnal', category: 'Branding & Tema', match: /^nama jurnal$/i, defaultValue: 'ELEMENTAR' },
   { key: SETTING_KEYS.JOURNAL_SUBTITLE, label: 'Subjudul / Deskripsi Jurnal', category: 'Branding & Tema', match: /subjudul.*jurnal/i, defaultValue: 'Jurnal Pendidikan Dasar' },
@@ -134,6 +136,7 @@ function doPost(e) {
 
     if (action === 'ping') data = { status: 'ok', timestamp: new Date().toISOString() };
     else if (action === 'getPublicFormConfig') data = getPublicFormConfig();
+    else if (action === 'getPublicVerificationStatus') data = getPublicVerificationStatus(body.v, body.type, body.reg, body.token);
     else if (action === 'getSubmissionProgress') data = getSubmissionProgress(body.progressId);
     else if (action === 'submitApplication') data = submitApplication(body.payload);
 
@@ -384,18 +387,21 @@ function getFormColMap_(sheet) {
     VERIFICATION: pick(['Status Verifikasi'], 18),
     LOA_STATUS: pick(['Status LoA'], 19),
     LOA_STATUS_URL: pick(['Link Sistem Tampilan LoA'], 20),
+    LOA_QR: pick(['QR Code LoA', 'Barcode LoA'], 0),
     LOA_PDF_URL: pick(['Link PDF LoA'], 21),
     LOA_EMAIL_STATUS: pick(['Status Email LoA'], 22),
     INVOICE_NUMBER: pick(['Nomor Surat Invoice'], 23),
     INVOICE_ACTION: pick(['Aksi Invoice'], 24),
     INVOICE_STATUS: pick(['Status Invoice'], 25),
     INVOICE_STATUS_URL: pick(['Link Sistem Tampilan Invoice'], 26),
+    INVOICE_QR: pick(['QR Code Invoice', 'Barcode Invoice'], 0),
     INVOICE_PDF_URL: pick(['Link PDF Invoice'], 27),
     INVOICE_EMAIL_STATUS: pick(['Status Email Invoice'], 28),
     RECEIPT_NUMBER: pick(['Nomor Surat Kuitansi'], 29),
     RECEIPT_ACTION: pick(['Aksi Kuitansi'], 30),
     RECEIPT_STATUS: pick(['Status Kuitansi'], 31),
     RECEIPT_STATUS_URL: pick(['Link Sistem Tampilan Kuitansi'], 32),
+    RECEIPT_QR: pick(['QR Code Kuitansi', 'Barcode Kuitansi'], 0),
     RECEIPT_PDF_URL: pick(['Link PDF Kuitansi'], 33),
     RECEIPT_EMAIL_STATUS: pick(['Status Email Kuitansi'], 34),
     VERIFIED_BY: pick(['Diverifikasi Oleh'], 0)
@@ -469,20 +475,22 @@ function getUserColMap_(sheet) {
 
 /* SHEET SETUP & MIGRATION */
 function setupFormSheet_(sheet) {
-  // Jika sheet masih kosong, inisialisasi header standar. Jika sudah berjalan, pertahankan kolom tambahan user.
+  // Jika sheet masih kosong, inisialisasi header standar. Jika sudah berjalan, pertahankan data dan sisipkan kolom QR jika belum ada.
   const hasHeaders = sheet.getLastRow() >= CFG.HEADER_ROW && String(sheet.getRange(CFG.HEADER_ROW, 1).getDisplayValue() || '').trim() !== '';
   if (!hasHeaders) {
     if (sheet.getMaxColumns() < DEFAULT_FORM_HEADERS.length) sheet.insertColumnsAfter(sheet.getMaxColumns(), DEFAULT_FORM_HEADERS.length - sheet.getMaxColumns());
     const groups = [
       { s: 1, e: 7, t: 'DIISI OLEH USER', c: '#17365D' },
       { s: 8, e: 16, t: 'DATA ADMINISTRASI & TANGGAL SURAT', c: '#176B75' },
-      { s: 17, e: 22, t: 'PENERBITAN LoA', c: '#2368D8' },
-      { s: 23, e: 28, t: 'PENERBITAN INVOICE', c: '#9A6414' },
-      { s: 29, e: 34, t: 'PENERBITAN KUITANSI', c: '#6B4CA5' }
+      { s: 17, e: 23, t: 'PENERBITAN LoA', c: '#2368D8' },
+      { s: 24, e: 30, t: 'PENERBITAN INVOICE', c: '#9A6414' },
+      { s: 31, e: 37, t: 'PENERBITAN KUITANSI', c: '#6B4CA5' }
     ];
     sheet.getRange(1, 1, 1, DEFAULT_FORM_HEADERS.length).breakApart();
     groups.forEach(g => sheet.getRange(1, g.s, 1, g.e - g.s + 1).merge().setValue(g.t).setBackground(g.c).setFontColor('#FFFFFF').setFontWeight('bold').setHorizontalAlignment('center'));
     sheet.getRange(CFG.HEADER_ROW, 1, 1, DEFAULT_FORM_HEADERS.length).setValues([DEFAULT_FORM_HEADERS]).setBackground('#EAF0F7').setFontColor('#17365D').setFontWeight('bold').setWrap(true).setVerticalAlignment('middle').setHorizontalAlignment('center');
+  } else {
+    ensureQrColumnsInFormSheet_(sheet);
   }
   const C = getFormColMap_(sheet);
   sheet.setFrozenRows(CFG.HEADER_ROW);
@@ -499,7 +507,55 @@ function setupFormSheet_(sheet) {
   if (C.PUBLICATION_MONTH) sheet.getRange(3, C.PUBLICATION_MONTH, n, 1).setDataValidation(monthRule);
   if (C.VERIFICATION) sheet.getRange(3, C.VERIFICATION, n, 1).setDataValidation(vRule);
   [C.INVOICE_ACTION, C.RECEIPT_ACTION].filter(Boolean).forEach(c => sheet.getRange(3, c, n, 1).setDataValidation(actionRule));
+  syncExistingQrFormulasInFormSheet_(sheet);
   syncStatusHighlights_(sheet);
+}
+
+function ensureQrColumnsInFormSheet_(sheet) {
+  const specs = [
+    { targetKey: 'LOA_QR', afterKey: 'LOA_STATUS_URL', header: 'QR Code LoA' },
+    { targetKey: 'INVOICE_QR', afterKey: 'INVOICE_STATUS_URL', header: 'QR Code Invoice' },
+    { targetKey: 'RECEIPT_QR', afterKey: 'RECEIPT_STATUS_URL', header: 'QR Code Kuitansi' }
+  ];
+  specs.forEach(spec => {
+    const C = getFormColMap_(sheet);
+    if (C[spec.targetKey]) return;
+    const afterCol = C[spec.afterKey];
+    if (!afterCol) return;
+    sheet.insertColumnAfter(afterCol);
+    const newCol = afterCol + 1;
+    const headerCell = sheet.getRange(CFG.HEADER_ROW, newCol);
+    headerCell.setValue(spec.header)
+      .setBackground('#EAF0F7')
+      .setFontColor('#17365D')
+      .setFontWeight('bold')
+      .setWrap(true)
+      .setVerticalAlignment('middle')
+      .setHorizontalAlignment('center');
+    const maxDataRows = Math.max(1, sheet.getMaxRows() - CFG.HEADER_ROW);
+    sheet.getRange(CFG.DATA_START_ROW, newCol, maxDataRows, 1).clearDataValidations().setHorizontalAlignment('center').setVerticalAlignment('middle');
+    sheet.setColumnWidth(newCol, 110);
+  });
+}
+
+function syncExistingQrFormulasInFormSheet_(sheet) {
+  const last = sheet.getLastRow();
+  if (last < CFG.DATA_START_ROW) return;
+  const C = getFormColMap_(sheet);
+  for (let row = CFG.DATA_START_ROW; row <= last; row++) {
+    const items = [
+      { linkCol: C.LOA_STATUS_URL, qrCol: C.LOA_QR },
+      { linkCol: C.INVOICE_STATUS_URL, qrCol: C.INVOICE_QR },
+      { linkCol: C.RECEIPT_STATUS_URL, qrCol: C.RECEIPT_QR }
+    ];
+    items.forEach(it => {
+      if (!it.linkCol || !it.qrCol) return;
+      const url = getCellLink_(sheet, row, it.linkCol);
+      if (url && !String(sheet.getRange(row, it.qrCol).getFormula() || '').trim()) {
+        setQrFormulaCell_(sheet, row, it.qrCol, url);
+      }
+    });
+  }
 }
 
 function setupAuthorsSheet_(sheet) {
@@ -524,6 +580,52 @@ function setupUsersSheet_(sheet) {
     const n = Math.max(sheet.getMaxRows(), 200) - 1;
     sheet.getRange(2, 4, n, 1).setDataValidation(roleRule);
     sheet.getRange(2, 5, n, 1).setDataValidation(statusRule);
+  }
+  ensureMasterSuperadminInUsersSheet_(sheet);
+}
+
+function ensureMasterSuperadminInUsersSheet_(sheet) {
+  sheet = sheet || getSpreadsheet_().getSheetByName(CFG.USERS_SHEET);
+  if (!sheet) return;
+  const U = getUserColMap_(sheet);
+  const props = PropertiesService.getScriptProperties();
+  const salt = props.getProperty('ADMIN_PASSWORD_SALT') || '';
+  const hash = props.getProperty('ADMIN_PASSWORD_HASH') || '';
+  const last = sheet.getLastRow();
+
+  let masterRow = 0;
+  if (last >= CFG.USER_DATA_START_ROW) {
+    const rows = sheet.getRange(CFG.USER_DATA_START_ROW, 1, last - CFG.USER_DATA_START_ROW + 1, U.lastCol).getDisplayValues();
+    for (let i = 0; i < rows.length; i++) {
+      const uname = String(rows[i][U.USERNAME - 1] || '').trim().toLowerCase();
+      const uid = String(rows[i][U.ID - 1] || '').trim();
+      if (uname === 'superadmin' || uid === 'MASTER') {
+        masterRow = CFG.USER_DATA_START_ROW + i;
+        break;
+      }
+    }
+  }
+
+  if (!masterRow) {
+    const row = Math.max(CFG.USER_DATA_START_ROW, sheet.getLastRow() + 1);
+    const line = new Array(U.lastCol).fill('');
+    line[U.ID - 1] = 'MASTER';
+    line[U.USERNAME - 1] = 'superadmin';
+    line[U.NAME - 1] = 'Superadmin Utama';
+    line[U.ROLE - 1] = 'Superadmin';
+    line[U.STATUS - 1] = 'Aktif';
+    line[U.SALT - 1] = salt;
+    line[U.HASH - 1] = hash;
+    line[U.CREATED_BY - 1] = 'System';
+    line[U.LAST_LOGIN - 1] = '-';
+    sheet.getRange(row, 1, 1, U.lastCol).setValues([line]);
+  } else {
+    sheet.getRange(masterRow, U.ROLE).setValue('Superadmin');
+    sheet.getRange(masterRow, U.STATUS).setValue('Aktif');
+    if (salt && hash && !String(sheet.getRange(masterRow, U.HASH).getDisplayValue() || '').trim()) {
+      sheet.getRange(masterRow, U.SALT).setValue(salt);
+      sheet.getRange(masterRow, U.HASH).setValue(hash);
+    }
   }
 }
 
@@ -1206,11 +1308,34 @@ function getPublicFormConfig() {
   return {
     journalName: branding.journalName,
     journalSubtitle: branding.journalSubtitle,
+    publicPortalUrl: getSettingValue_(SETTING_KEYS.PUBLIC_PORTAL_URL) || '',
     copyrightUrl: normalizeDocsTemplateUrl_(getSettingValue_(SETTING_KEYS.TEMPLATE_HAK_CIPTA)),
     maxUploadBytes: CFG.MAX_UPLOAD_BYTES,
     logoDataUri: branding.logoDataUri,
     branding: branding
   };
+}
+
+function getPublicVerificationStatus(vCode, typeParam, regParam, tokenParam) {
+  let target = null;
+  if (vCode) {
+    target = resolveShortStatus_(vCode);
+    if (!target) {
+      return {
+        valid: false,
+        tone: 'rejected',
+        heading: 'Tautan verifikasi tidak ditemukan',
+        description: 'Tautan verifikasi tidak valid atau sudah tidak tersedia.',
+        status: 'Tautan tidak valid',
+        branding: getBrandingConfig_()
+      };
+    }
+  } else {
+    target = { type: typeParam, reg: regParam, token: tokenParam };
+  }
+  const info = buildVerificationStatusData_(target.type, target.reg, target.token);
+  info.branding = getBrandingConfig_();
+  return info;
 }
 
 function normalizeDocsTemplateUrl_(value) {
@@ -1361,11 +1486,21 @@ function setAdminPassword() {
   const password = String(response.getResponseText() || '');
   if (password.length < 12) { ui.alert('Password minimal 12 karakter.'); return; }
   const salt = Utilities.getUuid() + Utilities.getUuid();
+  const hash = hashPassword_(password, salt);
   const props = PropertiesService.getScriptProperties();
   props.setProperty('ADMIN_PASSWORD_SALT', salt);
-  props.setProperty('ADMIN_PASSWORD_HASH', hashPassword_(password, salt));
+  props.setProperty('ADMIN_PASSWORD_HASH', hash);
+
+  const usersSheet = getUsersSheetReady_();
+  const U = getUserColMap_(usersSheet);
+  const master = findUserByUsername_('superadmin');
+  if (master) {
+    usersSheet.getRange(master.rowNumber, U.SALT).setValue(salt);
+    usersSheet.getRange(master.rowNumber, U.HASH).setValue(hash);
+  }
+
   const cache = CacheService.getScriptCache(); cache.remove('ADMIN_LOGIN_FAILS'); cache.remove('ADMIN_LOGIN_LOCK');
-  ui.alert('Password Superadmin berhasil disimpan.');
+  ui.alert('Password Superadmin berhasil disimpan dan disinkronkan ke sheet Akun Pengguna.');
 }
 
 function getUsersSheetReady_() {
@@ -1564,17 +1699,31 @@ function adminUpdateUser(token, userId, updates) {
     sheet.getRange(targetRow, U.NAME).setValue(String(updates.name).trim());
   }
   if (updates.role !== undefined) {
-    sheet.getRange(targetRow, U.ROLE).setValue(updates.role === 'Superadmin' ? 'Superadmin' : 'Verifikator');
+    const nextRole = updates.role === 'Superadmin' ? 'Superadmin' : 'Verifikator';
+    if (String(rows[targetRow - CFG.USER_DATA_START_ROW][U.USERNAME - 1] || '').trim().toLowerCase() === 'superadmin' && nextRole !== 'Superadmin') {
+      throw new Error('Role akun Superadmin Utama tidak dapat diturunkan.');
+    }
+    sheet.getRange(targetRow, U.ROLE).setValue(nextRole);
   }
   if (updates.status !== undefined) {
-    sheet.getRange(targetRow, U.STATUS).setValue(updates.status === 'Nonaktif' ? 'Nonaktif' : 'Aktif');
+    const nextStatus = updates.status === 'Nonaktif' ? 'Nonaktif' : 'Aktif';
+    if (String(rows[targetRow - CFG.USER_DATA_START_ROW][U.USERNAME - 1] || '').trim().toLowerCase() === 'superadmin' && nextStatus !== 'Aktif') {
+      throw new Error('Akun Superadmin Utama tidak dapat dinonaktifkan.');
+    }
+    sheet.getRange(targetRow, U.STATUS).setValue(nextStatus);
   }
   if (updates.password !== undefined && String(updates.password).length > 0) {
     const newPass = String(updates.password);
     if (newPass.length < 8) throw new Error('Password baru minimal 8 karakter.');
     const salt = Utilities.getUuid() + Utilities.getUuid();
+    const hash = hashPassword_(newPass, salt);
     sheet.getRange(targetRow, U.SALT).setValue(salt);
-    sheet.getRange(targetRow, U.HASH).setValue(hashPassword_(newPass, salt));
+    sheet.getRange(targetRow, U.HASH).setValue(hash);
+    if (String(rows[targetRow - CFG.USER_DATA_START_ROW][U.USERNAME - 1] || '').trim().toLowerCase() === 'superadmin') {
+      const props = PropertiesService.getScriptProperties();
+      props.setProperty('ADMIN_PASSWORD_SALT', salt);
+      props.setProperty('ADMIN_PASSWORD_HASH', hash);
+    }
   }
   return { success: true, message: 'Data pengguna berhasil diperbarui.' };
 }
@@ -1587,7 +1736,12 @@ function adminDeleteUser(token, userId) {
   if (last < CFG.USER_DATA_START_ROW) throw new Error('Data pengguna tidak ditemukan.');
   const rows = sheet.getRange(CFG.USER_DATA_START_ROW, 1, last - CFG.USER_DATA_START_ROW + 1, U.lastCol).getDisplayValues();
   for (let i = 0; i < rows.length; i++) {
-    if (String(rows[i][U.ID - 1] || '').trim() === String(userId || '').trim()) {
+    const idVal = String(rows[i][U.ID - 1] || '').trim();
+    const unameVal = String(rows[i][U.USERNAME - 1] || '').trim().toLowerCase();
+    if (idVal === String(userId || '').trim()) {
+      if (idVal === 'MASTER' || unameVal === 'superadmin') {
+        throw new Error('Akun Superadmin Utama tidak dapat dihapus.');
+      }
       sheet.deleteRow(CFG.USER_DATA_START_ROW + i);
       return { success: true, message: 'Akun pengguna berhasil dihapus.' };
     }
@@ -2352,9 +2506,9 @@ function resetAdministrativeDataForRow_(sheet, row, registration) {
   const C = getFormColMap_(sheet);
   const colsToClear = [
     C.VOLUME, C.ISSUE, C.PUBLICATION_MONTH, C.PUBLICATION_YEAR, C.LEGACY_LETTER_NUMBER, C.LETTER_DAY, C.LETTER_MONTH_ROMAN, C.LETTER_YEAR, C.LETTER_DATE_LONG,
-    C.LOA_NUMBER, C.VERIFICATION, C.LOA_STATUS, C.LOA_STATUS_URL, C.LOA_PDF_URL, C.LOA_EMAIL_STATUS,
-    C.INVOICE_NUMBER, C.INVOICE_ACTION, C.INVOICE_STATUS, C.INVOICE_STATUS_URL, C.INVOICE_PDF_URL, C.INVOICE_EMAIL_STATUS,
-    C.RECEIPT_NUMBER, C.RECEIPT_ACTION, C.RECEIPT_STATUS, C.RECEIPT_STATUS_URL, C.RECEIPT_PDF_URL, C.RECEIPT_EMAIL_STATUS, C.VERIFIED_BY
+    C.LOA_NUMBER, C.VERIFICATION, C.LOA_STATUS, C.LOA_STATUS_URL, C.LOA_QR, C.LOA_PDF_URL, C.LOA_EMAIL_STATUS,
+    C.INVOICE_NUMBER, C.INVOICE_ACTION, C.INVOICE_STATUS, C.INVOICE_STATUS_URL, C.INVOICE_QR, C.INVOICE_PDF_URL, C.INVOICE_EMAIL_STATUS,
+    C.RECEIPT_NUMBER, C.RECEIPT_ACTION, C.RECEIPT_STATUS, C.RECEIPT_STATUS_URL, C.RECEIPT_QR, C.RECEIPT_PDF_URL, C.RECEIPT_EMAIL_STATUS, C.VERIFIED_BY
   ].filter(Boolean);
   colsToClear.forEach(c => sheet.getRange(row, c).clearContent().clearNote());
   [C.VERIFICATION, C.LOA_STATUS, C.INVOICE_ACTION, C.INVOICE_STATUS, C.RECEIPT_ACTION, C.RECEIPT_STATUS].filter(Boolean).forEach(col => applyStatusHighlight_(sheet, row, col, ''));
@@ -2377,6 +2531,7 @@ function processLoA_(sheet, row) {
   const loaNumber = ensureDocumentNumber_(sheet, row, 'loa');
   const token = getOrCreateQrToken_('loa', reg), statusUrl = buildStatusUrl_('loa', reg, token);
   setStatusLinkCell_(sheet, row, C.LOA_STATUS_URL, 'Lihat LoA', statusUrl);
+  setQrFormulaCell_(sheet, row, C.LOA_QR, statusUrl);
 
   let pdfUrl = String(sheet.getRange(row, C.LOA_PDF_URL).getValue() || '').trim(), pdfFile = null, regenerate = !pdfUrl || !isDriveFileUrl_(pdfUrl);
   if (!regenerate) { try { pdfFile = DriveApp.getFileById(extractDriveId_(pdfUrl)); if (pdfFile.isTrashed() || pdfFile.getMimeType() !== 'application/pdf' || pdfFile.getDescription() !== loaPdfDescription_(getRecordData_(sheet, row))) regenerate = true; else ensurePublicPdfAccess_(pdfFile); } catch (err) { regenerate = true; } }
@@ -2410,6 +2565,7 @@ function processInvoice_(sheet, row) {
   const invoiceNumber = ensureDocumentNumber_(sheet, row, 'invoice');
   const token = getOrCreateQrToken_('invoice', reg), statusUrl = buildStatusUrl_('invoice', reg, token);
   setStatusLinkCell_(sheet, row, C.INVOICE_STATUS_URL, 'Lihat Invoice', statusUrl);
+  setQrFormulaCell_(sheet, row, C.INVOICE_QR, statusUrl);
 
   let pdfUrl = String(sheet.getRange(row, C.INVOICE_PDF_URL).getValue() || '').trim(), pdfFile = null, regenerate = !pdfUrl || !isDriveFileUrl_(pdfUrl);
   if (!regenerate) { try { pdfFile = DriveApp.getFileById(extractDriveId_(pdfUrl)); if (pdfFile.isTrashed() || pdfFile.getMimeType() !== 'application/pdf' || pdfFile.getDescription() !== invoicePdfDescription_(getRecordData_(sheet, row))) regenerate = true; else ensurePublicPdfAccess_(pdfFile); } catch (err) { regenerate = true; } }
@@ -2443,6 +2599,7 @@ function processReceipt_(sheet, row) {
   const receiptNumber = ensureDocumentNumber_(sheet, row, 'receipt');
   const token = getOrCreateQrToken_('receipt', reg), statusUrl = buildStatusUrl_('receipt', reg, token);
   setStatusLinkCell_(sheet, row, C.RECEIPT_STATUS_URL, 'Lihat Kuitansi', statusUrl);
+  setQrFormulaCell_(sheet, row, C.RECEIPT_QR, statusUrl);
 
   let pdfUrl = String(sheet.getRange(row, C.RECEIPT_PDF_URL).getValue() || '').trim(), pdfFile = null, regenerate = !pdfUrl || !isDriveFileUrl_(pdfUrl);
   if (!regenerate) { try { pdfFile = DriveApp.getFileById(extractDriveId_(pdfUrl)); if (pdfFile.isTrashed() || pdfFile.getMimeType() !== 'application/pdf' || pdfFile.getDescription() !== receiptPdfDescription_(getRecordData_(sheet, row))) regenerate = true; else ensurePublicPdfAccess_(pdfFile); } catch (err) { regenerate = true; } }
@@ -2584,8 +2741,10 @@ function getOrCreateQrToken_(type, reg) {
 }
 
 function buildStatusUrl_(type, reg, token) {
-  const base = getSettingValue_(SETTING_KEYS.WEBAPP_FORM_URL) || ScriptApp.getService().getUrl();
-  if (!base) throw new Error('Web App belum di-deploy.');
+  const portalBase = String(getSettingValue_(SETTING_KEYS.PUBLIC_PORTAL_URL) || '').trim();
+  const rawBase = portalBase || getSettingValue_(SETTING_KEYS.WEBAPP_FORM_URL) || ScriptApp.getService().getUrl();
+  const base = String(rawBase || '').trim().split(/[?#]/)[0].replace(/\/+$/, '');
+  if (!base) throw new Error('URL Web Portal Publik / Web App belum diatur pada Template dan Simpan Data.');
   const normalized = String(type || 'loa').toLowerCase();
   const sig = String(token || '').trim() || computeQrHmac_(normalized, reg);
   const compactType = normalized === 'invoice' ? 'inv' : (normalized === 'receipt' ? 'rec' : 'loa');
@@ -2615,31 +2774,59 @@ function resolveShortStatus_(code) {
   return null;
 }
 
-function renderPublicStatusPage_(type, registration, token) {
-  const requested = String(type || 'loa').toLowerCase(), safeType = ['invoice', 'receipt'].indexOf(requested) >= 0 ? requested : 'loa', reg = String(registration || '').trim();
-  if (!reg || !token) return statusPageHtml_({ heading: 'Tautan verifikasi tidak lengkap', description: 'QR Code atau tautan yang digunakan tidak memiliki informasi yang cukup.', status: 'Tautan tidak valid', tone: 'rejected' });
+function buildVerificationStatusData_(type, registration, token) {
+  const requested = String(type || 'loa').toLowerCase();
+  const safeType = ['invoice', 'receipt'].indexOf(requested) >= 0 ? requested : 'loa';
+  const reg = String(registration || '').trim();
+  const branding = getBrandingConfig_();
+
+  if (!reg || !token) {
+    return {
+      valid: false,
+      heading: 'Tautan verifikasi tidak lengkap',
+      description: 'QR Code atau tautan yang digunakan tidak memiliki informasi yang cukup.',
+      status: 'Tautan tidak valid',
+      tone: 'rejected'
+    };
+  }
   const expectedHmac = computeQrHmac_(safeType, reg);
   const legacyExpected = PropertiesService.getScriptProperties().getProperty('QR_' + safeType.toUpperCase() + '_' + reg);
   const cleanToken = String(token).trim();
   const isValidToken = cleanToken.toLowerCase() === expectedHmac || (legacyExpected && legacyExpected === cleanToken);
-  if (!isValidToken) return statusPageHtml_({ heading: 'Verifikasi tidak berhasil', description: 'Token verifikasi tidak cocok.', status: 'Verifikasi gagal', tone: 'rejected' });
+  if (!isValidToken) {
+    return {
+      valid: false,
+      heading: 'Verifikasi tidak berhasil',
+      description: 'Token verifikasi tidak cocok.',
+      status: 'Verifikasi gagal',
+      tone: 'rejected'
+    };
+  }
 
   const sh = getSpreadsheet_().getSheetByName(CFG.FORM_SHEET), rr = findRowByRegistration_(sh, reg);
-  if (!rr) return statusPageHtml_({ heading: 'Data tidak ditemukan', description: 'Nomor registrasi tidak ditemukan.', status: 'Data tidak ditemukan', tone: 'rejected' });
+  if (!rr) {
+    return {
+      valid: false,
+      heading: 'Data tidak ditemukan',
+      description: 'Nomor registrasi tidak ditemukan.',
+      status: 'Data tidak ditemukan',
+      tone: 'rejected'
+    };
+  }
   const d = getRecordData_(sh, rr);
 
   let status = '', description = '', pdfUrl = '', documentLabel = '', tone = 'pending', documentNumber = '';
   if (safeType === 'loa') {
     documentNumber = d.loaNumber;
-    if (d.verification === 'Diterima' && d.loaStatus === 'LoA Terbit') { status = 'LoA Terbit dan Terverifikasi'; description = 'Letter of Acceptance ini tercatat dalam sistem administrasi resmi ELEMENTAR.'; pdfUrl = d.loaPdfUrl; documentLabel = 'Unduh PDF LoA'; tone = 'success'; }
+    if (d.verification === 'Diterima' && d.loaStatus === 'LoA Terbit') { status = 'LoA Terbit dan Terverifikasi'; description = 'Letter of Acceptance ini tercatat dalam sistem administrasi resmi ' + branding.journalName + '.'; pdfUrl = d.loaPdfUrl; documentLabel = 'Unduh PDF LoA'; tone = 'success'; }
     else { status = 'Menunggu Verifikasi'; description = 'Pengajuan artikel telah tercatat, tetapi Letter of Acceptance belum diterbitkan.'; }
   } else if (safeType === 'invoice') {
     documentNumber = d.invoiceNumber;
-    if (d.invoiceStatus === 'Invoice Terbit') { status = 'Invoice Terbit dan Terverifikasi'; description = 'Invoice ini tercatat dalam sistem administrasi resmi ELEMENTAR.'; pdfUrl = d.invoicePdfUrl; documentLabel = 'Unduh PDF Invoice'; tone = 'success'; }
+    if (d.invoiceStatus === 'Invoice Terbit') { status = 'Invoice Terbit dan Terverifikasi'; description = 'Invoice ini tercatat dalam sistem administrasi resmi ' + branding.journalName + '.'; pdfUrl = d.invoicePdfUrl; documentLabel = 'Unduh PDF Invoice'; tone = 'success'; }
     else { status = 'Menunggu Penerbitan Invoice'; description = 'Invoice belum diterbitkan oleh admin redaksi.'; }
   } else {
     documentNumber = d.receiptNumber;
-    if (d.receiptStatus === 'Kuitansi Terbit') { status = 'Kuitansi Terbit dan Terverifikasi'; description = 'Kuitansi ini tercatat dalam sistem administrasi resmi ELEMENTAR.'; pdfUrl = d.receiptPdfUrl; documentLabel = 'Unduh PDF Kuitansi'; tone = 'success'; }
+    if (d.receiptStatus === 'Kuitansi Terbit') { status = 'Kuitansi Terbit dan Terverifikasi'; description = 'Kuitansi ini tercatat dalam sistem administrasi resmi ' + branding.journalName + '.'; pdfUrl = d.receiptPdfUrl; documentLabel = 'Unduh PDF Kuitansi'; tone = 'success'; }
     else { status = 'Menunggu Penerbitan Kuitansi'; description = 'Kuitansi belum diterbitkan oleh admin redaksi.'; }
   }
 
@@ -2652,12 +2839,18 @@ function renderPublicStatusPage_(type, registration, token) {
     } catch (err) { downloadWarning = 'PDF sudah tercatat, tetapi belum dapat diakses publik.'; }
   }
 
-  return statusPageHtml_({
+  return {
+    valid: true,
+    docType: safeType,
     heading: safeType === 'loa' ? 'Verifikasi Letter of Acceptance' : (safeType === 'invoice' ? 'Verifikasi Invoice' : 'Verifikasi Kuitansi'),
     description: description, status: status, tone: tone, registration: reg, title: d.title, authors: d.authors.join(', '), letterNumber: documentNumber,
     volume: d.volume, issue: d.issue, publicationMonth: d.publicationMonth, publicationYear: d.publicationYear, letterDate: d.letterDateLong,
     pdfUrl: pdfUrl, pdfPreviewUrl: fileId ? 'https://drive.google.com/file/d/' + encodeURIComponent(fileId) + '/preview' : '', downloadUrl: downloadUrl, downloadWarning: downloadWarning, documentLabel: documentLabel
-  });
+  };
+}
+
+function renderPublicStatusPage_(type, registration, token) {
+  return statusPageHtml_(buildVerificationStatusData_(type, registration, token));
 }
 
 function statusPageHtml_(d) {
@@ -2713,6 +2906,11 @@ function insertQrAtPlaceholder_(body, url, appendIfMissing) {
 }
 
 function getQrBlob_(url) {
+  const quickChart = 'https://quickchart.io/qr?size=240&margin=1&text=' + encodeURIComponent(String(url || ''));
+  try {
+    const resp = UrlFetchApp.fetch(quickChart, { muteHttpExceptions: true });
+    if (resp.getResponseCode() === 200) return resp.getBlob().setName('QR_ELEMENTAR.png');
+  } catch (err) {}
   const endpoint = 'https://api.qrserver.com/v1/create-qr-code/?size=240x240&margin=1&data=' + encodeURIComponent(String(url || ''));
   const response = UrlFetchApp.fetch(endpoint, { muteHttpExceptions: true });
   return response.getResponseCode() === 200 ? response.getBlob().setName('QR_ELEMENTAR.png') : null;
@@ -2858,6 +3056,13 @@ function setStatusLinkCell_(sheet, row, col, label, url) {
   if (!col) return;
   if (!url) { sheet.getRange(row, col).clearContent(); return; }
   sheet.getRange(row, col).setRichTextValue(makeLinkRichText_(label, url));
+}
+
+function setQrFormulaCell_(sheet, row, col, url) {
+  if (!col) return;
+  if (!url) { sheet.getRange(row, col).clearContent(); return; }
+  const safeUrl = String(url).replace(/"/g, '""');
+  sheet.getRange(row, col).setFormula('=IMAGE("https://quickchart.io/qr?text=" & ENCODEURL("' + safeUrl + '"))');
 }
 
 function applyStatusHighlight_(sheet, row, col, value) {

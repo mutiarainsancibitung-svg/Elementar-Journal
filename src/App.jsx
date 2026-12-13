@@ -11,18 +11,30 @@ import {
 import PortalFooter from './components/common/PortalFooter';
 import PortalHeader from './components/common/PortalHeader';
 import AdminDashboardPage from './pages/AdminDashboardPage';
+import StatusVerificationPage from './pages/StatusVerificationPage';
 import UserSubmissionPage from './pages/UserSubmissionPage';
 
 function detectRouteFromLocation() {
-  if (typeof window === 'undefined') return 'user';
+  if (typeof window === 'undefined') return { name: 'user', query: {} };
   const pathname = window.location.pathname.replace(/\/+$/, '').toLowerCase();
   const params = new URLSearchParams(window.location.search);
   const pageParam = String(params.get('page') || '').toLowerCase();
+  const vParam = String(params.get('v') || '').trim();
+  const typeParam = String(params.get('type') || '').trim();
+  const regParam = String(params.get('reg') || '').trim();
+  const tokenParam = String(params.get('token') || '').trim();
   const hash = window.location.hash.toLowerCase();
+
   if (pathname.endsWith('/admin') || pageParam === 'admin' || hash === '#/admin' || hash === '#admin') {
-    return 'admin';
+    return { name: 'admin', query: {} };
   }
-  return 'user';
+  if (vParam || pageParam === 'status' || pathname.endsWith('/status')) {
+    return {
+      name: 'status',
+      query: { v: vParam, type: typeParam, reg: regParam, token: tokenParam }
+    };
+  }
+  return { name: 'user', query: {} };
 }
 
 function updateFavicon(href) {
@@ -37,7 +49,8 @@ function updateFavicon(href) {
 }
 
 export default function App() {
-  const [route, setRoute] = useState(detectRouteFromLocation);
+  const [routeState, setRouteState] = useState(detectRouteFromLocation);
+  const route = routeState.name;
   const [branding, setBranding] = useState(() => {
     if (typeof window === 'undefined') return DEFAULT_BRANDING;
     try {
@@ -82,7 +95,7 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    const syncRoute = () => setRoute(detectRouteFromLocation());
+    const syncRoute = () => setRouteState(detectRouteFromLocation());
     window.addEventListener('popstate', syncRoute);
     window.addEventListener('hashchange', syncRoute);
     return () => {
@@ -96,6 +109,8 @@ export default function App() {
     document.title =
       route === 'admin'
         ? `Dashboard Admin | ${jName}`
+        : route === 'status'
+        ? `Verifikasi Dokumen | ${jName}`
         : `Pengajuan LoA & Invoice | ${jName}`;
   }, [route, branding?.journalName]);
 
@@ -149,6 +164,7 @@ export default function App() {
   }
 
   const isAdmin = route === 'admin';
+  const isStatus = route === 'status';
 
   return (
     <div className="min-h-screen px-3 py-5 sm:px-6 sm:py-8">
@@ -156,6 +172,7 @@ export default function App() {
         <PortalHeader
           logoSrc={logoSrc}
           isAdmin={isAdmin}
+          isStatus={isStatus}
           isAdminLoggedIn={Boolean(adminToken)}
           currentUser={adminUser}
           branding={branding}
@@ -170,6 +187,11 @@ export default function App() {
               branding={branding}
               onAuthChange={handleAuthChange}
               onBrandingUpdated={handleBrandingUpdated}
+            />
+          ) : isStatus ? (
+            <StatusVerificationPage
+              queryParams={routeState.query}
+              onBrandingLoaded={handleBrandingUpdated}
             />
           ) : (
             <UserSubmissionPage

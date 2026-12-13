@@ -359,18 +359,26 @@ export default function UsersManagementPanel({ token }) {
                 users.map((u) => {
                   const isBusy = busyId === u.id;
                   const isActive = u.status === 'Aktif';
+                  const isMaster = u.id === 'MASTER' || String(u.username || '').toLowerCase() === 'superadmin';
                   return (
                     <tr key={u.id} className="hover:bg-slate-50/70">
                       <td className="px-3.5 py-3">
-                        <div className="font-extrabold text-elementar-navy">{u.name}</div>
+                        <div className="flex items-center gap-2">
+                          <span className="font-extrabold text-elementar-navy">{u.name}</span>
+                          {isMaster && (
+                            <span className="rounded-md bg-indigo-50 px-2 py-0.5 text-[10px] font-extrabold text-indigo-700">
+                              Akun Utama
+                            </span>
+                          )}
+                        </div>
                         <div className="text-[11px] text-slate-500">{u.username}</div>
                       </td>
                       <td className="px-3.5 py-3">
                         <select
                           value={u.role}
-                          disabled={isBusy}
+                          disabled={isBusy || isMaster}
                           onChange={(e) => handleChangeRole(u, e.target.value)}
-                          className={`rounded-lg border px-2.5 py-1 text-[11px] font-bold outline-none ${
+                          className={`rounded-lg border px-2.5 py-1 text-[11px] font-bold outline-none disabled:opacity-75 ${
                             u.role === 'Superadmin'
                               ? 'border-indigo-200 bg-indigo-50 text-indigo-800'
                               : 'border-teal-200 bg-teal-50 text-teal-800'
@@ -400,19 +408,21 @@ export default function UsersManagementPanel({ token }) {
                       <td className="px-3.5 py-3 text-slate-600">{u.createdBy || '-'}</td>
                       <td className="px-3.5 py-3">
                         <div className="flex items-center justify-end gap-1.5">
-                          <button
-                            type="button"
-                            disabled={isBusy}
-                            onClick={() => handleToggleStatus(u)}
-                            className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-[11px] font-bold transition ${
-                              isActive
-                                ? 'border-amber-200 bg-amber-50 text-amber-800 hover:bg-amber-100'
-                                : 'border-emerald-200 bg-emerald-50 text-emerald-800 hover:bg-emerald-100'
-                            }`}
-                          >
-                            <Power className="h-3 w-3" />
-                            <span>{isActive ? 'Nonaktifkan' : 'Aktifkan'}</span>
-                          </button>
+                          {!isMaster && (
+                            <button
+                              type="button"
+                              disabled={isBusy}
+                              onClick={() => handleToggleStatus(u)}
+                              className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-[11px] font-bold transition ${
+                                isActive
+                                  ? 'border-amber-200 bg-amber-50 text-amber-800 hover:bg-amber-100'
+                                  : 'border-emerald-200 bg-emerald-50 text-emerald-800 hover:bg-emerald-100'
+                              }`}
+                            >
+                              <Power className="h-3 w-3" />
+                              <span>{isActive ? 'Nonaktifkan' : 'Aktifkan'}</span>
+                            </button>
+                          )}
 
                           <button
                             type="button"
@@ -427,7 +437,7 @@ export default function UsersManagementPanel({ token }) {
                             <span>Reset Password</span>
                           </button>
 
-                          {confirmDeleteId === u.id ? (
+                          {!isMaster && (confirmDeleteId === u.id ? (
                             <div className="flex items-center gap-1">
                               <button
                                 type="button"
@@ -454,7 +464,7 @@ export default function UsersManagementPanel({ token }) {
                             >
                               <Trash2 className="h-3 w-3" />
                             </button>
-                          )}
+                          ))}
                         </div>
                       </td>
                     </tr>

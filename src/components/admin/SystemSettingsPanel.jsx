@@ -28,6 +28,7 @@ const CORE_KEYS = new Set([
   'FOLDER_BUKTI_BAYAR',
   'FOLDER_HAK_CIPTA',
   'FOLDER_BACKUP',
+  'PUBLIC_PORTAL_URL',
   'WEBAPP_FORM_URL',
   'WEBAPP_ADMIN_URL',
   'JOURNAL_NAME',
@@ -511,9 +512,27 @@ export default function SystemSettingsPanel({ token }) {
                         onChange={(e) =>
                           setDraftValues((p) => ({ ...p, [item.key]: e.target.value }))
                         }
-                        placeholder="Tempel link Google Docs / Google Drive..."
+                        placeholder={
+                          item.key === 'PUBLIC_PORTAL_URL'
+                            ? 'https://domain-portal-anda.pages.dev'
+                            : 'Tempel link Google Docs / Google Drive...'
+                        }
                         className="flex-1 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs text-slate-800 outline-none focus:border-elementar-blue"
                       />
+                      {item.key === 'PUBLIC_PORTAL_URL' && typeof window !== 'undefined' && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setDraftValues((p) => ({
+                              ...p,
+                              [item.key]: window.location.origin
+                            }))
+                          }
+                          className="inline-flex items-center justify-center rounded-xl border border-blue-200 bg-blue-50 px-3 py-2 text-[11px] font-extrabold text-elementar-blue hover:bg-blue-100"
+                        >
+                          Pakai Domain Ini
+                        </button>
+                      )}
                       <button
                         type="button"
                         disabled={isBusy}
