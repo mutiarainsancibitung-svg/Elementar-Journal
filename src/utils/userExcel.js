@@ -48,7 +48,7 @@ function buildZipBlob(entries) {
     const lv = new DataView(localHeader.buffer);
     lv.setUint32(0, 0x04034b50, true);
     lv.setUint16(4, 20, true);
-    lv.setUint16(6, 0x0800, true);
+    lv.setUint16(6, 0, true);
     lv.setUint16(8, 0, true);
     lv.setUint16(10, dosTime, true);
     lv.setUint16(12, dosDate, true);
@@ -66,7 +66,7 @@ function buildZipBlob(entries) {
     cv.setUint32(0, 0x02014b50, true);
     cv.setUint16(4, 20, true);
     cv.setUint16(6, 20, true);
-    cv.setUint16(8, 0x0800, true);
+    cv.setUint16(8, 0, true);
     cv.setUint16(10, 0, true);
     cv.setUint16(12, dosTime, true);
     cv.setUint16(14, dosDate, true);
@@ -133,29 +133,69 @@ function colLetterToIndex(ref) {
   return Math.max(0, idx - 1);
 }
 
-function buildRowXml(rowNum, values, styleId, height = 22) {
-  const cells = values
-    .map((val, colIdx) => {
-      const ref = `${colIndexToLetter(colIdx)}${rowNum}`;
-      return `<c r="${ref}" t="inlineStr" s="${styleId}"><is><t xml:space="preserve">${escapeXml(val)}</t></is></c>`;
+function createSharedStringsCollector() {
+  const list = [];
+  const indexMap = new Map();
+  let totalCount = 0;
+
+  function add(text) {
+    const str = String(text ?? '');
+    totalCount += 1;
+    if (indexMap.has(str)) {
+      return indexMap.get(str);
+    }
+    const idx = list.length;
+    list.push(str);
+    indexMap.set(str, idx);
+    return idx;
+  }
+
+  function toXml() {
+    const itemsXml = list
+      .map((str) => `<si><t xml:space="preserve">${escapeXml(str)}</t></si>`)
+      .join('');
+    return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" count="${totalCount}" uniqueCount="${list.length}">${itemsXml}</sst>`;
+  }
+
+  return { add, toXml };
+}
+
+function buildRowsXml(rows, sharedStrings, styleResolver) {
+  return rows
+    .map((rowValues, rowIdx) => {
+      const rowNum = rowIdx + 1;
+      const styleId = typeof styleResolver === 'function' ? styleResolver(rowIdx) : 2;
+      const height = rowIdx === 0 ? 26 : 22;
+      const cells = rowValues
+        .map((val, colIdx) => {
+          const ref = `${colIndexToLetter(colIdx)}${rowNum}`;
+          const text = String(val ?? '');
+          if (text === '') {
+            return `<c r="${ref}" s="${styleId}"/>`;
+          }
+          const strIdx = sharedStrings.add(text);
+          return `<c r="${ref}" s="${styleId}" t="s"><v>${strIdx}</v></c>`;
+        })
+        .join('');
+      return `<row r="${rowNum}" ht="${height}" customHeight="1">${cells}</row>`;
     })
     .join('');
-  return `<row r="${rowNum}" ht="${height}" customHeight="1">${cells}</row>`;
 }
 
 function buildWorkbookStylesXml() {
   return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
   <fonts count="3">
-    <font><sz val="11"/><name val="Calibri"/></font>
-    <font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font>
-    <font><b/><sz val="11"/><color rgb="FF17365D"/><name val="Calibri"/></font>
+    <font><sz val="11"/><color rgb="FF000000"/><name val="Calibri"/><family val="2"/></font>
+    <font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Calibri"/><family val="2"/></font>
+    <font><b/><sz val="11"/><color rgb="FF17365D"/><name val="Calibri"/><family val="2"/></font>
   </fonts>
   <fills count="4">
     <fill><patternFill patternType="none"/></fill>
     <fill><patternFill patternType="gray125"/></fill>
-    <fill><patternFill patternType="solid"><fgColor rgb="FF17365D"/></patternFill></fill>
-    <fill><patternFill patternType="solid"><fgColor rgb="FFEAF0F7"/></patternFill></fill>
+    <fill><patternFill patternType="solid"><fgColor rgb="FF17365D"/><bgColor indexed="64"/></patternFill></fill>
+    <fill><patternFill patternType="solid"><fgColor rgb="FFEAF0F7"/><bgColor indexed="64"/></patternFill></fill>
   </fills>
   <borders count="2">
     <border><left/><right/><top/><bottom/><diagonal/></border>
@@ -167,31 +207,44 @@ function buildWorkbookStylesXml() {
       <diagonal/>
     </border>
   </borders>
-  <cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>
+  <cellStyleXfs count="1">
+    <xf numFmtId="0" fontId="0" fillId="0" borderId="0"/>
+  </cellStyleXfs>
   <cellXfs count="4">
     <xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>
     <xf numFmtId="0" fontId="1" fillId="2" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>
-    <xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1" applyAlignment="1"><alignment vertical="center" wrapText="1"/></xf>
+    <xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyFont="1" applyBorder="1" applyAlignment="1"><alignment vertical="center" wrapText="1"/></xf>
     <xf numFmtId="0" fontId="2" fillId="3" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment vertical="center" wrapText="1"/></xf>
   </cellXfs>
+  <cellStyles count="1">
+    <cellStyle name="Normal" xfId="0" builtinId="0"/>
+  </cellStyles>
+  <dxfs count="0"/>
+  <tableStyles count="0" defaultTableStyle="TableStyleMedium2" defaultPivotStyle="PivotStyleLight16"/>
 </styleSheet>`;
 }
 
-function buildWorksheetXml({ widths, rowsXml, freezeRow = 1, validations = [], isFirstSheet = true }) {
+function buildWorksheetXml({ widths, rows, sharedStrings, styleResolver, freezeRow = 1, validations = [], isFirstSheet = true }) {
+  const rowCount = Math.max(1, rows.length);
+  const colCount = Math.max(1, widths.length);
+  const dimensionRef = `A1:${colIndexToLetter(colCount - 1)}${rowCount}`;
+
   const colsXml = widths
     .map((w, i) => `<col min="${i + 1}" max="${i + 1}" width="${w}" customWidth="1"/>`)
     .join('');
 
   const tabSelectedAttr = isFirstSheet ? ' tabSelected="1"' : '';
   const freezeXml = freezeRow
-    ? `<sheetViews><sheetView${tabSelectedAttr} workbookViewId="0"><pane ySplit="${freezeRow}" topLeftCell="A${freezeRow + 1}" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>`
+    ? `<sheetViews><sheetView${tabSelectedAttr} workbookViewId="0"><pane ySplit="${freezeRow}" topLeftCell="A${freezeRow + 1}" activePane="bottomLeft" state="frozen"/><selection pane="bottomLeft" activeCell="A${freezeRow + 1}" sqref="A${freezeRow + 1}"/></sheetView></sheetViews>`
     : `<sheetViews><sheetView${tabSelectedAttr} workbookViewId="0"/></sheetViews>`;
+
+  const rowsXml = buildRowsXml(rows, sharedStrings, styleResolver);
 
   const validationXml = validations.length
     ? `<dataValidations count="${validations.length}">${validations
         .map(
           (v) =>
-            `<dataValidation type="list" allowBlank="0" showErrorMessage="1" sqref="${v.sqref}"><formula1>"${escapeXml(
+            `<dataValidation type="list" allowBlank="1" showInputMessage="1" showErrorMessage="1" sqref="${v.sqref}"><formula1>"${escapeXml(
               v.list.join(',')
             )}"</formula1></dataValidation>`
         )
@@ -200,17 +253,22 @@ function buildWorksheetXml({ widths, rowsXml, freezeRow = 1, validations = [], i
 
   return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
+  <dimension ref="${dimensionRef}"/>
   ${freezeXml}
+  <sheetFormatPr defaultRowHeight="15"/>
   <cols>${colsXml}</cols>
   <sheetData>${rowsXml}</sheetData>
   ${validationXml}
+  <pageMargins left="0.7" right="0.7" top="0.75" bottom="0.75" header="0.3" footer="0.3"/>
 </worksheet>`;
 }
 
 function buildMultiSheetXlsxBlob(sheets) {
+  const sharedStrings = createSharedStringsCollector();
+
   const sheetXmlFiles = sheets.map((sheet, idx) => ({
     name: `xl/worksheets/sheet${idx + 1}.xml`,
-    content: buildWorksheetXml({ ...sheet, isFirstSheet: idx === 0 })
+    content: buildWorksheetXml({ ...sheet, sharedStrings, isFirstSheet: idx === 0 })
   }));
 
   const overrideParts = sheets
@@ -227,6 +285,7 @@ function buildMultiSheetXlsxBlob(sheets) {
   <Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>
   ${overrideParts}
   <Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>
+  <Override PartName="/xl/sharedStrings.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sharedStrings+xml"/>
 </Types>`;
 
   const rootRels = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
@@ -240,7 +299,13 @@ function buildMultiSheetXlsxBlob(sheets) {
 
   const workbookXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
+  <fileVersion appName="xl" lastEdited="5" lowestEdited="5" rupBuild="9303"/>
+  <workbookPr defaultThemeVersion="124226"/>
+  <bookViews>
+    <workbookView xWindow="0" yWindow="0" windowWidth="24000" windowHeight="14000"/>
+  </bookViews>
   <sheets>${wbSheetsXml}</sheets>
+  <calcPr calcId="145621"/>
 </workbook>`;
 
   const wbRelsList = sheets
@@ -254,6 +319,7 @@ function buildMultiSheetXlsxBlob(sheets) {
 <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
   ${wbRelsList}
   <Relationship Id="rId${sheets.length + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>
+  <Relationship Id="rId${sheets.length + 2}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/sharedStrings" Target="sharedStrings.xml"/>
 </Relationships>`;
 
   return buildZipBlob([
@@ -262,12 +328,13 @@ function buildMultiSheetXlsxBlob(sheets) {
     { name: 'xl/workbook.xml', content: workbookXml },
     { name: 'xl/_rels/workbook.xml.rels', content: workbookRelsXml },
     { name: 'xl/styles.xml', content: buildWorkbookStylesXml() },
+    { name: 'xl/sharedStrings.xml', content: sharedStrings.toXml() },
     ...sheetXmlFiles
   ]);
 }
 
-function buildGuideSheetRowsXml() {
-  const guideRows = [
+function getGuideSheetRows() {
+  return [
     ['Kolom', 'Wajib?', 'Aturan & Keterangan Pengisian'],
     ['Username', 'Ya', 'Isi email atau username tanpa spasi (3-80 karakter). Huruf otomatis disimpan kecil. Jangan gunakan "superadmin".'],
     ['Nama Lengkap', 'Ya', 'Nama lengkap Verifikator atau Superadmin yang tampil pada riwayat dan audit verifikasi.'],
@@ -276,10 +343,6 @@ function buildGuideSheetRowsXml() {
     ['Password / Password Baru', 'Wajib utk akun baru', 'Minimal 8 karakter. Saat memperbarui akun lama dari file ekspor, kosongkan jika password tidak diubah.'],
     ['ID / Dibuat Oleh / Terakhir Login', 'Opsional / Informasi', 'Kolom informasi hasil ekspor. Diabaikan otomatis saat impor agar keamanan akun tetap terjaga.']
   ];
-
-  return guideRows
-    .map((row, idx) => buildRowXml(idx + 1, row, idx === 0 ? 1 : idx === 1 ? 3 : 2, idx === 0 ? 26 : 30))
-    .join('');
 }
 
 function blobToDataUrl(blob) {
@@ -344,16 +407,12 @@ export async function downloadUsersTemplateExcel(journalName = 'ELEMENTAR') {
     ['verifikator2@uinjkt.ac.id', 'Verifikator Redaksi 2', 'Verifikator', 'Aktif', 'Verifikator2026!']
   ];
 
-  const rowsXml = [
-    buildRowXml(1, headers, 1, 26),
-    ...sampleRows.map((row, idx) => buildRowXml(idx + 2, row, 2, 22))
-  ].join('');
-
   const blob = buildMultiSheetXlsxBlob([
     {
       name: 'Akun Pengguna',
       widths: [30, 30, 18, 16, 24],
-      rowsXml,
+      rows: [headers, ...sampleRows],
+      styleResolver: (rowIdx) => (rowIdx === 0 ? 1 : 2),
       freezeRow: 1,
       validations: [
         { sqref: 'C2:C500', list: ['Superadmin', 'Verifikator'] },
@@ -363,7 +422,8 @@ export async function downloadUsersTemplateExcel(journalName = 'ELEMENTAR') {
     {
       name: 'Panduan Pengisian',
       widths: [28, 22, 76],
-      rowsXml: buildGuideSheetRowsXml(),
+      rows: getGuideSheetRows(),
+      styleResolver: (rowIdx) => (rowIdx === 0 ? 1 : rowIdx === 1 ? 3 : 2),
       freezeRow: 1
     }
   ]);
@@ -399,17 +459,13 @@ export async function downloadUsersExportExcel(users = [], journalName = 'ELEMEN
     u.lastLogin || '-'
   ]);
 
-  const rowsXml = [
-    buildRowXml(1, headers, 1, 26),
-    ...dataRows.map((row, idx) => buildRowXml(idx + 2, row, 2, 22))
-  ].join('');
-
   const stamp = new Date().toISOString().slice(0, 10).replace(/-/g, '');
   const blob = buildMultiSheetXlsxBlob([
     {
       name: 'Akun Pengguna',
       widths: [16, 30, 30, 16, 15, 24, 20, 22],
-      rowsXml,
+      rows: [headers, ...dataRows],
+      styleResolver: (rowIdx) => (rowIdx === 0 ? 1 : 2),
       freezeRow: 1,
       validations: [
         { sqref: 'D2:D500', list: ['Superadmin', 'Verifikator'] },
@@ -419,7 +475,8 @@ export async function downloadUsersExportExcel(users = [], journalName = 'ELEMEN
     {
       name: 'Panduan Pengisian',
       widths: [28, 22, 76],
-      rowsXml: buildGuideSheetRowsXml(),
+      rows: getGuideSheetRows(),
+      styleResolver: (rowIdx) => (rowIdx === 0 ? 1 : rowIdx === 1 ? 3 : 2),
       freezeRow: 1
     }
   ]);
