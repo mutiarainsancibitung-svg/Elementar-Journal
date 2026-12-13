@@ -45,6 +45,7 @@ export default function UsersManagementPanel({ token, journalName = 'ELEMENTAR' 
   const [confirmDeleteId, setConfirmDeleteId] = useState('');
   const [importPreview, setImportPreview] = useState(null);
   const [importing, setImporting] = useState(false);
+  const [lastDownload, setLastDownload] = useState(null);
 
   const loadUsers = useCallback(async () => {
     setLoading(true);
@@ -154,22 +155,38 @@ export default function UsersManagementPanel({ token, journalName = 'ELEMENTAR' 
     }
   }
 
-  function handleDownloadTemplate() {
+  async function handleDownloadTemplate() {
     setNotice({ type: '', message: '' });
-    downloadUsersTemplateExcel(journalName);
-    setNotice({
-      type: 'success',
-      message: 'Template Excel (.xlsx) berhasil diunduh. Isi daftar pengguna lalu unggah melalui tombol Impor Excel.'
-    });
+    try {
+      const result = await downloadUsersTemplateExcel(journalName);
+      setLastDownload(result);
+      setNotice({
+        type: 'success',
+        message: 'Template Excel (.xlsx) berhasil dibuat. Jika unduhan tidak berjalan otomatis, klik tautan unduhan manual di bawah.'
+      });
+    } catch (err) {
+      setNotice({
+        type: 'error',
+        message: err?.message || 'Gagal membuat template Excel (.xlsx).'
+      });
+    }
   }
 
-  function handleExportUsers() {
+  async function handleExportUsers() {
     setNotice({ type: '', message: '' });
-    downloadUsersExportExcel(users, journalName);
-    setNotice({
-      type: 'success',
-      message: `Data ${users.length} akun pengguna berhasil diekspor ke Excel (.xlsx).`
-    });
+    try {
+      const result = await downloadUsersExportExcel(users, journalName);
+      setLastDownload(result);
+      setNotice({
+        type: 'success',
+        message: `Data ${users.length} akun pengguna berhasil diekspor ke Excel (.xlsx).`
+      });
+    } catch (err) {
+      setNotice({
+        type: 'error',
+        message: err?.message || 'Gagal mengekspor data pengguna ke Excel (.xlsx).'
+      });
+    }
   }
 
   async function handleSelectExcelFile(file) {
@@ -391,6 +408,22 @@ export default function UsersManagementPanel({ token, journalName = 'ELEMENTAR' 
             </label>
           </div>
         </div>
+
+        {lastDownload && lastDownload.dataUrl && (
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-emerald-200 bg-emerald-50/70 px-3.5 py-2.5 text-xs text-emerald-900">
+            <span>
+              File siap: <strong>{lastDownload.fileName}</strong>
+            </span>
+            <a
+              href={lastDownload.dataUrl}
+              download={lastDownload.fileName}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-700 px-3 py-1.5 text-[11px] font-extrabold text-white hover:bg-emerald-800"
+            >
+              <Download className="h-3 w-3" />
+              <span>Unduh Manual</span>
+            </a>
+          </div>
+        )}
 
         {importPreview && (
           <div className="mt-4 space-y-3 rounded-xl border border-blue-200 bg-blue-50/40 p-4">

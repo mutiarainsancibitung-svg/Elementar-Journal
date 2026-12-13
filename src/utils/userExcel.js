@@ -105,6 +105,7 @@ function buildZipBlob(entries) {
 
 function escapeXml(value) {
   return String(value ?? '')
+    .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, '')
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
@@ -176,14 +177,15 @@ function buildWorkbookStylesXml() {
 </styleSheet>`;
 }
 
-function buildWorksheetXml({ widths, rowsXml, freezeRow = 1, validations = [] }) {
+function buildWorksheetXml({ widths, rowsXml, freezeRow = 1, validations = [], isFirstSheet = true }) {
   const colsXml = widths
     .map((w, i) => `<col min="${i + 1}" max="${i + 1}" width="${w}" customWidth="1"/>`)
     .join('');
 
+  const tabSelectedAttr = isFirstSheet ? ' tabSelected="1"' : '';
   const freezeXml = freezeRow
-    ? `<sheetViews><sheetView tabSelected="1" workbookViewId="0"><pane ySplit="${freezeRow}" topLeftCell="A${freezeRow + 1}" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>`
-    : `<sheetViews><sheetView workbookViewId="0"/></sheetViews>`;
+    ? `<sheetViews><sheetView${tabSelectedAttr} workbookViewId="0"><pane ySplit="${freezeRow}" topLeftCell="A${freezeRow + 1}" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>`
+    : `<sheetViews><sheetView${tabSelectedAttr} workbookViewId="0"/></sheetViews>`;
 
   const validationXml = validations.length
     ? `<dataValidations count="${validations.length}">${validations
@@ -208,7 +210,7 @@ function buildWorksheetXml({ widths, rowsXml, freezeRow = 1, validations = [] })
 function buildMultiSheetXlsxBlob(sheets) {
   const sheetXmlFiles = sheets.map((sheet, idx) => ({
     name: `xl/worksheets/sheet${idx + 1}.xml`,
-    content: buildWorksheetXml(sheet)
+    content: buildWorksheetXml({ ...sheet, isFirstSheet: idx === 0 })
   }));
 
   const overrideParts = sheets
@@ -280,15 +282,49 @@ function buildGuideSheetRowsXml() {
     .join('');
 }
 
-function triggerBlobDownload(blob, fileName) {
-  const url = URL.createObjectURL(blob);
+function blobToDataUrl(blob) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result || ''));
+    reader.onerror = () => reject(new Error('Gagal mengonversi file Excel untuk diunduh.'));
+    reader.readAsDataURL(blob);
+  });
+}
+
+async function triggerBlobDownload(blob, fileName) {
+  if (typeof window !== 'undefined' && window.navigator && typeof window.navigator.msSaveOrOpenBlob === 'function') {
+    window.navigator.msSaveOrOpenBlob(blob, fileName);
+    return;
+  }
+
+  let href = '';
+  let isObjectUrl = false;
+  try {
+    if (typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function') {
+      href = URL.createObjectURL(blob);
+      isObjectUrl = true;
+    } else {
+      href = await blobToDataUrl(blob);
+    }
+  } catch {
+    href = await blobToDataUrl(blob);
+    isObjectUrl = false;
+  }
+
   const link = document.createElement('a');
-  link.href = url;
+  link.href = href;
   link.download = fileName;
+  link.rel = 'noopener noreferrer';
+  link.style.display = 'none';
   document.body.appendChild(link);
   link.click();
-  link.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
+
+  setTimeout(() => {
+    if (link.parentNode) link.parentNode.removeChild(link);
+    if (isObjectUrl) URL.revokeObjectURL(href);
+  }, 60000);
+
+  return blobToDataUrl(blob);
 }
 
 function slugJournalName(journalName) {
@@ -301,7 +337,7 @@ function slugJournalName(journalName) {
 /**
  * Mengunduh template Excel (.xlsx) kosong dengan contoh pengisian dan dropdown validasi.
  */
-export function downloadUsersTemplateExcel(journalName = 'ELEMENTAR') {
+export async function downloadUsersTemplateExcel(journalName = 'ELEMENTAR') {
   const headers = ['Username', 'Nama Lengkap', 'Role', 'Status', 'Password'];
   const sampleRows = [
     ['verifikator1@uinjkt.ac.id', 'Verifikator Redaksi 1', 'Verifikator', 'Aktif', 'Elementar2026!'],
@@ -332,13 +368,15 @@ export function downloadUsersTemplateExcel(journalName = 'ELEMENTAR') {
     }
   ]);
 
-  triggerBlobDownload(blob, `Template_Kelola_Pengguna_${slugJournalName(journalName)}.xlsx`);
+  const fileName = `Template_Kelola_Pengguna_${slugJournalName(journalName)}.xlsx`;
+  const dataUrl = await triggerBlobDownload(blob, fileName);
+  return { fileName, dataUrl };
 }
 
 /**
  * Mengekspor seluruh daftar akun pengguna ke Excel (.xlsx) yang siap diedit & diimpor kembali.
  */
-export function downloadUsersExportExcel(users = [], journalName = 'ELEMENTAR') {
+export async function downloadUsersExportExcel(users = [], journalName = 'ELEMENTAR') {
   const headers = [
     'ID',
     'Username',
@@ -386,7 +424,9 @@ export function downloadUsersExportExcel(users = [], journalName = 'ELEMENTAR') 
     }
   ]);
 
-  triggerBlobDownload(blob, `Data_Akun_Pengguna_${slugJournalName(journalName)}_${stamp}.xlsx`);
+  const fileName = `Data_Akun_Pengguna_${slugJournalName(journalName)}_${stamp}.xlsx`;
+  const dataUrl = await triggerBlobDownload(blob, fileName);
+  return { fileName, dataUrl };
 }
 
 /* ========================= PEMBACA XLSX (IMPORT) ========================= */
