@@ -1,8 +1,10 @@
-# Portal Pengajuan LoA & Invoice | ELEMENTAR
+# Portal LoA & Invoice | ELEMENTAR
 
-Portal pengajuan artikel berbasis **React.js (JSX)**, **Tailwind CSS v3**, **Framer Motion**, dan **Lucide React** yang terintegrasi dengan **Google Apps Script**, **Google Sheet**, dan **Google Drive**, siap di-push ke GitHub dan di-deploy di **Cloudflare**.
+Portal pengajuan artikel dan dashboard admin redaksi berbasis **React.js (JSX)**, **Tailwind CSS v3**, **Framer Motion**, dan **Lucide React**, terintegrasi dengan **Google Apps Script**, **Google Sheet**, dan **Google Drive**, siap di-push ke GitHub dan di-deploy di **Cloudflare**.
 
-> Catatan: Dashboard Admin tetap dikelola melalui Web App Google Apps Script (`.../exec?page=admin`).
+## Akses Halaman
+- **Form Pengajuan User**: `/` *(header bersih tanpa tombol/link menuju halaman admin)*
+- **Dashboard Admin**: `/admin`, `/?page=admin`, atau `/#/admin` *(diakses langsung lewat URL)*
 
 ## 1. Perbarui `Code.gs` di Google Apps Script
 
@@ -23,8 +25,8 @@ npm run dev
 
 ## 3. Deploy ke Cloudflare (via GitHub)
 
-1. Push perubahan ke repository GitHub Anda (`git add . && git commit -m "Update portal and merged Code.gs" && git push`).
+1. Push perubahan ke repository GitHub Anda (`git add . && git commit -m "Add favicon and fix admin route" && git push`).
 2. Di Cloudflare Dashboard (**Workers & Pages > Create > Connect to Git**):
    - **Build command**: `npm run build`
-   - **Deploy command**: `npx wrangler deploy` (atau Output directory: `dist`)
+   - **Deploy command**: `npx wrangler deploy` *(Workers)* atau **Build output directory**: `dist` *(Pages — sudah dilengkapi `public/_redirects` agar `/admin` tidak 404)*
    - **Environment variables (opsional)**: `VITE_GAS_WEB_APP_URL` = URL `/exec` Anda

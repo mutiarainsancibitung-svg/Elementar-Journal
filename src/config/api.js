@@ -5,6 +5,22 @@ export const FALLBACK_LOGO_URL =
   'https://drive.google.com/thumbnail?id=1kolbVPanwZqs1vAMhFGR0fxwu1YsbFjb&sz=w320';
 
 export const MAX_UPLOAD_BYTES = 1024 * 1024;
+export const ADMIN_TOKEN_KEY = 'elementar_admin_token';
+
+export const PUBLICATION_MONTHS = [
+  'Januari',
+  'Februari',
+  'Maret',
+  'April',
+  'Mei',
+  'Juni',
+  'Juli',
+  'Agustus',
+  'September',
+  'Oktober',
+  'November',
+  'Desember'
+];
 
 export function getWebAppUrl() {
   const fromEnv =
@@ -32,9 +48,9 @@ export async function callGas(action, params = {}) {
       body: JSON.stringify({ action, ...params }),
       redirect: 'follow'
     });
-  } catch (err) {
+  } catch {
     throw new Error(
-      'Gagal terhubung ke server Google Apps Script (Failed to fetch). Pastikan file doPost.gs sudah ditambahkan ke Apps Script dan di-deploy sebagai New version dengan akses "Anyone" (Siapa saja).'
+      'Gagal terhubung ke server Google Apps Script (Failed to fetch). Pastikan Code.gs terbaru (yang sudah berisi doPost) telah di-deploy sebagai New version dengan akses "Anyone".'
     );
   }
 
@@ -48,7 +64,7 @@ export async function callGas(action, params = {}) {
     json = JSON.parse(rawText);
   } catch {
     throw new Error(
-      'Respons server Apps Script bukan JSON valid. Pastikan backend sudah memiliki fungsi doPost(e) dan di-deploy ulang.'
+      'Respons server Apps Script bukan JSON valid. Pastikan backend Code.gs sudah memiliki fungsi doPost(e) dan di-deploy ulang.'
     );
   }
 
@@ -89,4 +105,16 @@ export function fileToPayload(file) {
     reader.onerror = () => reject(new Error(`File ${file.name} gagal dibaca.`));
     reader.readAsDataURL(file);
   });
+}
+
+export function safeDriveUrl(value) {
+  const s = String(value || '').trim();
+  return /^https:\/\/drive\.google\.com\//i.test(s) ? s : '';
+}
+
+export function drivePreviewUrl(url) {
+  const s = String(url || '');
+  const match =
+    s.match(/\/d\/([a-zA-Z0-9_-]{15,})/) || s.match(/[?&]id=([a-zA-Z0-9_-]{15,})/);
+  return match ? `https://drive.google.com/file/d/${match[1]}/preview` : s;
 }
