@@ -14,7 +14,32 @@ export default function StatusVerificationPage({ queryParams, onBrandingLoaded }
 
   useEffect(() => {
     let active = true;
-    setLoading(true);
+    const cacheKey = `elementar_verify_${queryParams.v || ''}_${queryParams.type || ''}_${queryParams.reg || ''}_${queryParams.token || ''}`;
+    let usedFreshCache = false;
+
+    try {
+      const rawCached = sessionStorage.getItem(cacheKey);
+      if (rawCached) {
+        const parsed = JSON.parse(rawCached);
+        if (parsed && parsed.data && parsed.savedAt && Date.now() - parsed.savedAt < 300000) {
+          setData(parsed.data);
+          setLoading(false);
+          usedFreshCache = true;
+          if (parsed.data.branding && onBrandingLoaded) {
+            onBrandingLoaded(parsed.data.branding);
+          }
+          if (Date.now() - parsed.savedAt < 60000) {
+            return () => {
+              active = false;
+            };
+          }
+        }
+      }
+    } catch {
+      // Abaikan error sessionStorage
+    }
+
+    if (!usedFreshCache) setLoading(true);
     setError('');
     callGas('getPublicVerificationStatus', {
       v: queryParams.v || '',
@@ -28,10 +53,19 @@ export default function StatusVerificationPage({ queryParams, onBrandingLoaded }
         if (res && res.branding && onBrandingLoaded) {
           onBrandingLoaded(res.branding);
         }
+        if (res && res.valid && res.tone === 'success') {
+          try {
+            sessionStorage.setItem(cacheKey, JSON.stringify({ data: res, savedAt: Date.now() }));
+          } catch {
+            // Abaikan jika penyimpanan penuh
+          }
+        }
       })
       .catch((err) => {
         if (!active) return;
-        setError(err && err.message ? err.message : String(err));
+        if (!usedFreshCache) {
+          setError(err && err.message ? err.message : String(err));
+        }
       })
       .finally(() => {
         if (active) setLoading(false);

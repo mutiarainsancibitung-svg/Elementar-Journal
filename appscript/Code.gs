@@ -968,15 +968,34 @@ function normalizeHexColor_(hex, fallback) {
   return fallback;
 }
 
+function invalidateBrandingCache_() {
+  try {
+    const cache = CacheService.getScriptCache();
+    cache.remove('BRANDING_CFG_V1');
+    cache.remove('LOGO_CACHE_' + CFG.LOGO_FILE_ID);
+  } catch (err) {}
+}
+
 function getBrandingConfig_() {
-  const journalName = getSettingValue_(SETTING_KEYS.JOURNAL_NAME) || 'ELEMENTAR';
-  const journalSubtitle = getSettingValue_(SETTING_KEYS.JOURNAL_SUBTITLE) || 'Jurnal Pendidikan Dasar';
-  const logoSource = getSettingValue_(SETTING_KEYS.LOGO_SOURCE) || CFG.LOGO_FILE_ID;
-  const primaryColor = normalizeHexColor_(getSettingValue_(SETTING_KEYS.THEME_PRIMARY), '#17365D');
-  const accentColor = normalizeHexColor_(getSettingValue_(SETTING_KEYS.THEME_ACCENT), '#2368D8');
-  const secondaryColor = normalizeHexColor_(getSettingValue_(SETTING_KEYS.THEME_SECONDARY), '#087F8C');
+  try {
+    const cached = CacheService.getScriptCache().get('BRANDING_CFG_V1');
+    if (cached) return JSON.parse(cached);
+  } catch (err) {}
+
+  const entries = readAllSettings_(getSettingsSheetReady_());
+  const byKey = {};
+  entries.forEach(e => {
+    if (e.key) byKey[e.key] = String(e.value || '').trim();
+  });
+
+  const journalName = byKey[SETTING_KEYS.JOURNAL_NAME] || 'ELEMENTAR';
+  const journalSubtitle = byKey[SETTING_KEYS.JOURNAL_SUBTITLE] || 'Jurnal Pendidikan Dasar';
+  const logoSource = byKey[SETTING_KEYS.LOGO_SOURCE] || CFG.LOGO_FILE_ID;
+  const primaryColor = normalizeHexColor_(byKey[SETTING_KEYS.THEME_PRIMARY], '#17365D');
+  const accentColor = normalizeHexColor_(byKey[SETTING_KEYS.THEME_ACCENT], '#2368D8');
+  const secondaryColor = normalizeHexColor_(byKey[SETTING_KEYS.THEME_SECONDARY], '#087F8C');
   const logoDataUri = getLogoDataUri_(logoSource);
-  return {
+  const cfg = {
     journalName: journalName,
     journalSubtitle: journalSubtitle,
     logoSource: logoSource,
@@ -985,6 +1004,11 @@ function getBrandingConfig_() {
     accentColor: accentColor,
     secondaryColor: secondaryColor
   };
+  try {
+    const serialized = JSON.stringify(cfg);
+    if (serialized.length < 95000) CacheService.getScriptCache().put('BRANDING_CFG_V1', serialized, 600);
+  } catch (err) {}
+  return cfg;
 }
 
 function adminGetBranding(token) {
@@ -1029,7 +1053,7 @@ function adminSaveBranding(token, payload) {
     });
   });
 
-  try { CacheService.getScriptCache().remove('LOGO_CACHE_' + CFG.LOGO_FILE_ID); } catch (err) {}
+  invalidateBrandingCache_();
   return {
     success: true,
     message: 'Identitas jurnal, logo, dan warna tema berhasil disimpan ke seluruh sistem.',
@@ -1072,6 +1096,7 @@ function adminUploadLogoFile(token, file) {
     driveId: created.getId(),
     status: 'Aktif'
   });
+  invalidateBrandingCache_();
 
   return {
     success: true,
@@ -1340,6 +1365,21 @@ function getPublicFormConfig() {
   };
 }
 
+function getVerificationCacheKey_(type, reg, token) {
+  return 'VERIFY_PUB_V1_' + String(type || 'loa').toLowerCase() + '_' + String(reg || '').trim() + '_' + String(token || '').trim().toLowerCase();
+}
+
+function invalidateVerificationCache_(type, reg) {
+  try {
+    const cache = CacheService.getScriptCache();
+    const t = String(type || 'loa').toLowerCase();
+    const r = String(reg || '').trim();
+    if (!r) return;
+    const expected = computeQrHmac_(t, r);
+    cache.remove(getVerificationCacheKey_(t, r, expected));
+  } catch (err) {}
+}
+
 function getPublicVerificationStatus(vCode, typeParam, regParam, tokenParam) {
   let target = null;
   if (vCode) {
@@ -1357,8 +1397,28 @@ function getPublicVerificationStatus(vCode, typeParam, regParam, tokenParam) {
   } else {
     target = { type: typeParam, reg: regParam, token: tokenParam };
   }
-  const info = buildVerificationStatusData_(target.type, target.reg, target.token);
-  info.branding = getBrandingConfig_();
+
+  const safeType = ['invoice', 'receipt'].indexOf(String(target.type || 'loa').toLowerCase()) >= 0
+    ? String(target.type).toLowerCase()
+    : 'loa';
+  const cacheKey = getVerificationCacheKey_(safeType, target.reg, target.token);
+  try {
+    const cached = CacheService.getScriptCache().get(cacheKey);
+    if (cached) return JSON.parse(cached);
+  } catch (err) {}
+
+  const branding = getBrandingConfig_();
+  const info = buildVerificationStatusData_(safeType, target.reg, target.token, branding);
+  info.branding = branding;
+
+  if (info.valid) {
+    try {
+      const serialized = JSON.stringify(info);
+      if (serialized.length < 95000) {
+        CacheService.getScriptCache().put(cacheKey, serialized, info.tone === 'success' ? 300 : 20);
+      }
+    } catch (err) {}
+  }
   return info;
 }
 
@@ -2734,7 +2794,14 @@ function resetAdministrativeDataForRow_(sheet, row, registration) {
 
 function invalidateQrTokensForRegistration_(registration) {
   const reg = String(registration || '').trim(); if (!reg) return; const props = PropertiesService.getScriptProperties();
-  ['LOA', 'INVOICE', 'RECEIPT'].forEach(type => { props.deleteProperty('QR_' + type + '_' + reg); const codeKey = 'SHORT_STATUS_CODE_' + type + '_' + reg; const code = props.getProperty(codeKey); if (code) props.deleteProperty('SHORT_STATUS_' + code); props.deleteProperty(codeKey); });
+  ['LOA', 'INVOICE', 'RECEIPT'].forEach(type => {
+    props.deleteProperty('QR_' + type + '_' + reg);
+    const codeKey = 'SHORT_STATUS_CODE_' + type + '_' + reg;
+    const code = props.getProperty(codeKey);
+    if (code) props.deleteProperty('SHORT_STATUS_' + code);
+    props.deleteProperty(codeKey);
+    invalidateVerificationCache_(type, reg);
+  });
 }
 
 /* DOCUMENT GENERATORS (LoA, INVOICE, KUITANSI) */
@@ -2759,6 +2826,7 @@ function processLoA_(sheet, row) {
   appendDocumentNumberRecord_('LoA', loaNumber, pdfFile, getRecordData_(sheet, row));
   const emailStatus = String(sheet.getRange(row, C.LOA_EMAIL_STATUS).getValue() || '');
   if (!emailStatus.startsWith('Terkirim -')) sendDocumentEmail_(sheet, row, 'loa', pdfUrl, statusUrl);
+  invalidateVerificationCache_('loa', reg);
   SpreadsheetApp.flush();
 }
 
@@ -2794,6 +2862,7 @@ function processInvoice_(sheet, row) {
   appendDocumentNumberRecord_('Invoice', invoiceNumber, pdfFile, getRecordData_(sheet, row));
   const emailStatus = String(sheet.getRange(row, C.INVOICE_EMAIL_STATUS).getValue() || '');
   if (!emailStatus.startsWith('Terkirim -')) sendDocumentEmail_(sheet, row, 'invoice', pdfUrl, statusUrl);
+  invalidateVerificationCache_('invoice', reg);
   SpreadsheetApp.flush();
 }
 
@@ -2829,6 +2898,7 @@ function processReceipt_(sheet, row) {
   appendDocumentNumberRecord_('Kuitansi', receiptNumber, pdfFile, getRecordData_(sheet, row));
   const emailStatus = String(sheet.getRange(row, C.RECEIPT_EMAIL_STATUS).getValue() || '');
   if (!emailStatus.startsWith('Terkirim -')) sendDocumentEmail_(sheet, row, 'receipt', pdfUrl, statusUrl);
+  invalidateVerificationCache_('receipt', reg);
   SpreadsheetApp.flush();
 }
 
@@ -2994,11 +3064,11 @@ function resolveShortStatus_(code) {
   return null;
 }
 
-function buildVerificationStatusData_(type, registration, token) {
+function buildVerificationStatusData_(type, registration, token, brandingOverride) {
   const requested = String(type || 'loa').toLowerCase();
   const safeType = ['invoice', 'receipt'].indexOf(requested) >= 0 ? requested : 'loa';
   const reg = String(registration || '').trim();
-  const branding = getBrandingConfig_();
+  const branding = brandingOverride || getBrandingConfig_();
 
   if (!reg || !token) {
     return {
@@ -3023,7 +3093,8 @@ function buildVerificationStatusData_(type, registration, token) {
     };
   }
 
-  const sh = getSpreadsheet_().getSheetByName(CFG.FORM_SHEET), rr = findRowByRegistration_(sh, reg);
+  const ss = getSpreadsheet_();
+  const sh = ss.getSheetByName(CFG.FORM_SHEET), rr = findRowByRegistration_(sh, reg);
   if (!rr) {
     return {
       valid: false,
@@ -3033,39 +3104,76 @@ function buildVerificationStatusData_(type, registration, token) {
       tone: 'rejected'
     };
   }
-  const d = getRecordData_(sh, rr);
+
+  const C = getFormColMap_(sh);
+  const disp = sh.getRange(rr, 1, 1, C.lastCol).getDisplayValues()[0];
+  const dVal = (col) => (col ? String(disp[col - 1] || '').trim() : '');
+  const authors = getAuthorsForReg_(reg);
 
   let status = '', description = '', pdfUrl = '', documentLabel = '', tone = 'pending', documentNumber = '';
   if (safeType === 'loa') {
-    documentNumber = d.loaNumber;
-    if (d.verification === 'Diterima' && d.loaStatus === 'LoA Terbit') { status = 'LoA Terbit dan Terverifikasi'; description = 'Letter of Acceptance ini tercatat dalam sistem administrasi resmi ' + branding.journalName + '.'; pdfUrl = d.loaPdfUrl; documentLabel = 'Unduh PDF LoA'; tone = 'success'; }
-    else { status = 'Menunggu Verifikasi'; description = 'Pengajuan artikel telah tercatat, tetapi Letter of Acceptance belum diterbitkan.'; }
+    documentNumber = dVal(C.LOA_NUMBER);
+    if (dVal(C.VERIFICATION) === 'Diterima' && dVal(C.LOA_STATUS) === 'LoA Terbit') {
+      status = 'LoA Terbit dan Terverifikasi';
+      description = 'Letter of Acceptance ini tercatat dalam sistem administrasi resmi ' + branding.journalName + '.';
+      pdfUrl = dVal(C.LOA_PDF_URL);
+      documentLabel = 'Unduh PDF LoA';
+      tone = 'success';
+    } else {
+      status = 'Menunggu Verifikasi';
+      description = 'Pengajuan artikel telah tercatat, tetapi Letter of Acceptance belum diterbitkan.';
+    }
   } else if (safeType === 'invoice') {
-    documentNumber = d.invoiceNumber;
-    if (d.invoiceStatus === 'Invoice Terbit') { status = 'Invoice Terbit dan Terverifikasi'; description = 'Invoice ini tercatat dalam sistem administrasi resmi ' + branding.journalName + '.'; pdfUrl = d.invoicePdfUrl; documentLabel = 'Unduh PDF Invoice'; tone = 'success'; }
-    else { status = 'Menunggu Penerbitan Invoice'; description = 'Invoice belum diterbitkan oleh admin redaksi.'; }
+    documentNumber = dVal(C.INVOICE_NUMBER);
+    if (dVal(C.INVOICE_STATUS) === 'Invoice Terbit') {
+      status = 'Invoice Terbit dan Terverifikasi';
+      description = 'Invoice ini tercatat dalam sistem administrasi resmi ' + branding.journalName + '.';
+      pdfUrl = dVal(C.INVOICE_PDF_URL);
+      documentLabel = 'Unduh PDF Invoice';
+      tone = 'success';
+    } else {
+      status = 'Menunggu Penerbitan Invoice';
+      description = 'Invoice belum diterbitkan oleh admin redaksi.';
+    }
   } else {
-    documentNumber = d.receiptNumber;
-    if (d.receiptStatus === 'Kuitansi Terbit') { status = 'Kuitansi Terbit dan Terverifikasi'; description = 'Kuitansi ini tercatat dalam sistem administrasi resmi ' + branding.journalName + '.'; pdfUrl = d.receiptPdfUrl; documentLabel = 'Unduh PDF Kuitansi'; tone = 'success'; }
-    else { status = 'Menunggu Penerbitan Kuitansi'; description = 'Kuitansi belum diterbitkan oleh admin redaksi.'; }
+    documentNumber = dVal(C.RECEIPT_NUMBER);
+    if (dVal(C.RECEIPT_STATUS) === 'Kuitansi Terbit') {
+      status = 'Kuitansi Terbit dan Terverifikasi';
+      description = 'Kuitansi ini tercatat dalam sistem administrasi resmi ' + branding.journalName + '.';
+      pdfUrl = dVal(C.RECEIPT_PDF_URL);
+      documentLabel = 'Unduh PDF Kuitansi';
+      tone = 'success';
+    } else {
+      status = 'Menunggu Penerbitan Kuitansi';
+      description = 'Kuitansi belum diterbitkan oleh admin redaksi.';
+    }
   }
 
-  const fileId = extractDriveId_(pdfUrl); let downloadUrl = '', downloadWarning = '';
-  if (fileId) {
-    try {
-      const pdfFile = DriveApp.getFileById(fileId);
-      if (pdfFile.getSharingAccess() === DriveApp.Access.ANYONE_WITH_LINK) downloadUrl = 'https://drive.google.com/uc?export=download&id=' + encodeURIComponent(fileId);
-      else downloadWarning = 'PDF sudah diterbitkan, tetapi kebijakan berbagi Google Drive membatasi akses publik.';
-    } catch (err) { downloadWarning = 'PDF sudah tercatat, tetapi belum dapat diakses publik.'; }
-  }
+  const fileId = extractDriveId_(pdfUrl);
+  const downloadUrl = fileId ? 'https://drive.google.com/uc?export=download&id=' + encodeURIComponent(fileId) : '';
+  const letterDate = dVal(C.LETTER_DATE_LONG) || getLetterDateText_(sh, rr);
 
   return {
     valid: true,
     docType: safeType,
     heading: safeType === 'loa' ? 'Verifikasi Letter of Acceptance' : (safeType === 'invoice' ? 'Verifikasi Invoice' : 'Verifikasi Kuitansi'),
-    description: description, status: status, tone: tone, registration: reg, title: d.title, authors: d.authors.join(', '), letterNumber: documentNumber,
-    volume: d.volume, issue: d.issue, publicationMonth: d.publicationMonth, publicationYear: d.publicationYear, letterDate: d.letterDateLong,
-    pdfUrl: pdfUrl, pdfPreviewUrl: fileId ? 'https://drive.google.com/file/d/' + encodeURIComponent(fileId) + '/preview' : '', downloadUrl: downloadUrl, downloadWarning: downloadWarning, documentLabel: documentLabel
+    description: description,
+    status: status,
+    tone: tone,
+    registration: reg,
+    title: dVal(C.TITLE),
+    authors: authors.join(', '),
+    letterNumber: documentNumber,
+    volume: dVal(C.VOLUME),
+    issue: dVal(C.ISSUE),
+    publicationMonth: dVal(C.PUBLICATION_MONTH),
+    publicationYear: dVal(C.PUBLICATION_YEAR),
+    letterDate: letterDate,
+    pdfUrl: pdfUrl,
+    pdfPreviewUrl: fileId ? 'https://drive.google.com/file/d/' + encodeURIComponent(fileId) + '/preview' : '',
+    downloadUrl: downloadUrl,
+    downloadWarning: '',
+    documentLabel: documentLabel
   };
 }
 
@@ -3177,9 +3285,17 @@ function findRowByRegistration_(sheet, reg) {
   if (!sheet || sheet.getLastRow() < CFG.DATA_START_ROW) return 0;
   const C = getFormColMap_(sheet);
   if (!C.REGISTRATION) return 0;
-  const values = sheet.getRange(CFG.DATA_START_ROW, C.REGISTRATION, sheet.getLastRow() - CFG.DATA_START_ROW + 1, 1).getDisplayValues();
-  for (let i = 0; i < values.length; i++) if (String(values[i][0]).trim() === String(reg).trim()) return CFG.DATA_START_ROW + i;
-  return 0;
+  const target = String(reg || '').trim();
+  if (!target) return 0;
+  try {
+    const range = sheet.getRange(CFG.DATA_START_ROW, C.REGISTRATION, sheet.getLastRow() - CFG.DATA_START_ROW + 1, 1);
+    const match = range.createTextFinder(target).matchEntireCell(true).findNext();
+    return match ? match.getRow() : 0;
+  } catch (err) {
+    const values = sheet.getRange(CFG.DATA_START_ROW, C.REGISTRATION, sheet.getLastRow() - CFG.DATA_START_ROW + 1, 1).getDisplayValues();
+    for (let i = 0; i < values.length; i++) if (String(values[i][0]).trim() === target) return CFG.DATA_START_ROW + i;
+    return 0;
+  }
 }
 
 function getAuthorsForReg_(reg) { return getAuthorDetailsForReg_(reg).map(a => a.name).filter(Boolean); }

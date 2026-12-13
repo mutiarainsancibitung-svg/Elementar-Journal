@@ -115,6 +115,7 @@ export default function App() {
   }, [route, branding?.journalName]);
 
   useEffect(() => {
+    if (route === 'status') return undefined;
     let active = true;
     callGas('getPublicFormConfig')
       .then((cfg) => {
@@ -131,7 +132,7 @@ export default function App() {
     return () => {
       active = false;
     };
-  }, [handleBrandingUpdated]);
+  }, [route, handleBrandingUpdated]);
 
   const handleAuthChange = useCallback((nextToken, nextUser) => {
     setAdminToken((prev) => (prev === (nextToken || '') ? prev : nextToken || ''));
