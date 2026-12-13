@@ -321,7 +321,7 @@ export default function SystemSettingsPanel({ token }) {
         {showAddForm && (
           <form
             onSubmit={handleAddCustomSetting}
-            className="mt-4 grid grid-cols-1 gap-3 rounded-xl border border-blue-200 bg-blue-50/40 p-4 sm:grid-cols-2 lg:grid-cols-5"
+            className="mt-4 grid grid-cols-1 gap-3.5 rounded-xl border border-blue-200 bg-blue-50/40 p-4 sm:grid-cols-2"
           >
             <div>
               <label className="mb-1 block text-[10px] font-extrabold uppercase tracking-wider text-elementar-navy">
@@ -375,20 +375,20 @@ export default function SystemSettingsPanel({ token }) {
                 className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs outline-none focus:border-elementar-blue"
               />
             </div>
-            <div className="flex items-end gap-2">
-              <button
-                type="submit"
-                disabled={busyKey === '__NEW__'}
-                className="flex-1 rounded-xl bg-elementar-navy px-3.5 py-2 text-xs font-extrabold text-white hover:bg-elementar-navyDark disabled:opacity-60"
-              >
-                {busyKey === '__NEW__' ? 'Menyimpan...' : 'Simpan'}
-              </button>
+            <div className="flex justify-end gap-2 sm:col-span-2">
               <button
                 type="button"
                 onClick={() => setShowAddForm(false)}
-                className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-bold text-slate-600"
+                className="rounded-xl border border-slate-200 bg-white px-4 py-2 text-xs font-bold text-slate-600"
               >
                 Batal
+              </button>
+              <button
+                type="submit"
+                disabled={busyKey === '__NEW__'}
+                className="rounded-xl bg-elementar-navy px-5 py-2 text-xs font-extrabold text-white hover:bg-elementar-navyDark disabled:opacity-60"
+              >
+                {busyKey === '__NEW__' ? 'Menyimpan...' : 'Simpan Parameter'}
               </button>
             </div>
           </form>

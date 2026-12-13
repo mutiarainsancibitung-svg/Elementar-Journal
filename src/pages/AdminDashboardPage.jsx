@@ -404,7 +404,7 @@ export default function AdminDashboardPage({
           initial={{ opacity: 0, y: 10 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.25 }}
-          className="grid grid-cols-1 gap-5 lg:grid-cols-[260px_1fr] lg:items-start"
+          className="grid grid-cols-1 gap-5 lg:grid-cols-[240px_1fr] lg:items-start"
         >
           {/* Mobile Menu Toggle */}
           <div className="flex items-center justify-between rounded-2xl border border-slate-200 bg-white px-4 py-3 shadow-soft lg:hidden">
@@ -502,7 +502,7 @@ export default function AdminDashboardPage({
                   </div>
                 )}
 
-                <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6">
+                <div className="grid grid-cols-2 gap-3.5 sm:grid-cols-3">
                   <StatCard
                     label="Total Pengajuan"
                     value={stats.total}

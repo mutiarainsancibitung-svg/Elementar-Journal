@@ -13,12 +13,17 @@ export default function SubmissionsTable({
   onManage
 }) {
   return (
-    <div className="space-y-4">
-      <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
-        <h2 className="m-0 text-base font-extrabold text-elementar-navy sm:text-lg">
-          Daftar Pengajuan Artikel
-        </h2>
-        <div className="flex w-full items-center gap-2 sm:w-auto sm:min-w-[440px]">
+    <div className="rounded-2xl border border-slate-200/90 bg-white/95 p-5 shadow-soft sm:p-6">
+      <div className="mb-4 flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
+        <div>
+          <h2 className="m-0 text-base font-extrabold text-elementar-navy sm:text-lg">
+            Daftar Pengajuan Artikel
+          </h2>
+          <p className="mt-0.5 text-[11px] text-slate-500">
+            Menampilkan {records.length} dari {totalFiltered || 0} pengajuan.
+          </p>
+        </div>
+        <div className="flex w-full items-center gap-2 sm:w-auto sm:min-w-[340px] lg:min-w-[400px]">
           <div className="relative flex-1">
             <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
             <input
@@ -41,18 +46,18 @@ export default function SubmissionsTable({
         </div>
       </div>
 
-      <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-soft">
+      <div className="overflow-hidden rounded-xl border border-slate-200 bg-white">
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[1040px] border-collapse text-left">
+          <table className="w-full min-w-[880px] border-collapse text-left">
             <thead>
-              <tr className="border-b border-slate-200 bg-slate-50 text-[10px] font-black uppercase tracking-wider text-slate-500">
-                <th className="px-4 py-3">Registrasi</th>
-                <th className="px-4 py-3">Artikel &amp; Penulis</th>
-                <th className="px-4 py-3">Status Verifikasi</th>
-                <th className="px-4 py-3">Status LoA</th>
-                <th className="px-4 py-3">Status Invoice</th>
-                <th className="px-4 py-3">Status Kuitansi</th>
-                <th className="px-4 py-3 text-right">Aksi</th>
+              <tr className="border-b border-slate-200 bg-slate-50/90 text-[10px] font-black uppercase tracking-wider text-slate-500">
+                <th className="px-3.5 py-3">Registrasi</th>
+                <th className="px-3.5 py-3">Artikel &amp; Penulis</th>
+                <th className="px-3.5 py-3">Verifikasi</th>
+                <th className="px-3.5 py-3">LoA</th>
+                <th className="px-3.5 py-3">Invoice</th>
+                <th className="px-3.5 py-3">Kuitansi</th>
+                <th className="px-3.5 py-3 text-right">Aksi</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 text-xs">
@@ -77,7 +82,7 @@ export default function SubmissionsTable({
               ) : (
                 records.map((r) => (
                   <tr key={r.registration} className="transition hover:bg-slate-50/70">
-                    <td className="px-4 py-3.5 align-top">
+                    <td className="px-3.5 py-3.5 align-top">
                       <div className="whitespace-nowrap font-extrabold text-elementar-blue">
                         {r.registration}
                       </div>
@@ -85,14 +90,14 @@ export default function SubmissionsTable({
                         {r.timestamp}
                       </div>
                     </td>
-                    <td className="max-w-xs px-4 py-3.5 align-top">
-                      <div className="font-bold text-elementar-navy">{r.title}</div>
+                    <td className="min-w-[220px] max-w-xs px-3.5 py-3.5 align-top">
+                      <div className="font-bold leading-snug text-elementar-navy">{r.title}</div>
                       <div className="mt-1 text-[11px] text-slate-500">
                         {(r.authors || []).join(', ') || 'Nama penulis tidak tersedia'}
                       </div>
                       <div className="text-[11px] text-slate-400">{r.email}</div>
                     </td>
-                    <td className="px-4 py-3.5 align-top">
+                    <td className="px-3.5 py-3.5 align-top">
                       <StatusPill value={r.verification} />
                       {r.verifiedBy && (
                         <div className="mt-1 text-[10px] font-medium text-slate-400">
@@ -100,7 +105,7 @@ export default function SubmissionsTable({
                         </div>
                       )}
                     </td>
-                    <td className="px-4 py-3.5 align-top">
+                    <td className="px-3.5 py-3.5 align-top">
                       <StatusPill value={r.loaStatus} />
                       {String(r.loaEmail || '').startsWith('Terkirim -') && (
                         <div className="mt-1 text-[10px] font-bold text-emerald-700">
@@ -108,7 +113,7 @@ export default function SubmissionsTable({
                         </div>
                       )}
                     </td>
-                    <td className="px-4 py-3.5 align-top">
+                    <td className="px-3.5 py-3.5 align-top">
                       <StatusPill value={r.invoiceStatus} />
                       {String(r.invoiceEmail || '').startsWith('Terkirim -') && (
                         <div className="mt-1 text-[10px] font-bold text-emerald-700">
@@ -116,7 +121,7 @@ export default function SubmissionsTable({
                         </div>
                       )}
                     </td>
-                    <td className="px-4 py-3.5 align-top">
+                    <td className="px-3.5 py-3.5 align-top">
                       <StatusPill value={r.receiptStatus} />
                       {String(r.receiptEmail || '').startsWith('Terkirim -') && (
                         <div className="mt-1 text-[10px] font-bold text-emerald-700">
@@ -124,7 +129,7 @@ export default function SubmissionsTable({
                         </div>
                       )}
                     </td>
-                    <td className="px-4 py-3.5 text-right align-top">
+                    <td className="px-3.5 py-3.5 text-right align-top">
                       <button
                         type="button"
                         onClick={() => onManage(r)}
@@ -139,10 +144,6 @@ export default function SubmissionsTable({
             </tbody>
           </table>
         </div>
-      </div>
-
-      <div className="text-center text-[11px] text-slate-500">
-        Menampilkan {records.length} dari {totalFiltered || 0} data yang sesuai dengan pencarian.
       </div>
     </div>
   );

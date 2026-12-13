@@ -172,7 +172,7 @@ export default function UsersManagementPanel({ token }) {
           </div>
         </div>
 
-        <form onSubmit={handleCreateUser} className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-5">
+        <form onSubmit={handleCreateUser} className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <div>
             <label className="mb-1 block text-[11px] font-extrabold uppercase tracking-wider text-elementar-navy">
               Username / Email
@@ -240,11 +240,11 @@ export default function UsersManagementPanel({ token }) {
             </div>
           </div>
 
-          <div className="flex items-end">
+          <div className="flex justify-end sm:col-span-2">
             <button
               type="submit"
               disabled={creating}
-              className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-elementar-blue to-elementar-teal px-4 py-2.5 text-sm font-extrabold text-white shadow-sm transition hover:-translate-y-0.5 disabled:opacity-60"
+              className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-elementar-blue to-elementar-teal px-5 py-2.5 text-sm font-extrabold text-white shadow-sm transition hover:-translate-y-0.5 disabled:opacity-60 sm:w-auto"
             >
               <UserPlus className="h-4 w-4" />
               <span>{creating ? 'Menyimpan...' : 'Buat Akun'}</span>

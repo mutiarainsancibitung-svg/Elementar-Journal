@@ -168,7 +168,7 @@ export default function App() {
 
   return (
     <div className="min-h-screen px-3 py-5 sm:px-6 sm:py-8">
-      <div className={`mx-auto w-full space-y-5 ${isAdmin ? 'max-w-7xl' : 'max-w-5xl'}`}>
+      <div className={`mx-auto w-full space-y-5 ${isAdmin ? 'max-w-[1400px]' : 'max-w-5xl'}`}>
         <PortalHeader
           logoSrc={logoSrc}
           isAdmin={isAdmin}
