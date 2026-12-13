@@ -1,21 +1,30 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { motion } from 'framer-motion';
 import {
+  Download,
   Eye,
   EyeOff,
+  FileDown,
+  FileSpreadsheet,
   KeyRound,
   Power,
   RefreshCw,
   ShieldCheck,
   Trash2,
+  UploadCloud,
   UserCheck,
   UserPlus,
   Users
 } from 'lucide-react';
 import { callGas } from '../../config/api';
+import {
+  downloadUsersExportExcel,
+  downloadUsersTemplateExcel,
+  parseUsersExcelFile
+} from '../../utils/userExcel';
 import StatusAlert from '../common/StatusAlert';
 
-export default function UsersManagementPanel({ token }) {
+export default function UsersManagementPanel({ token, journalName = 'ELEMENTAR' }) {
   const [users, setUsers] = useState([]);
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState('');
@@ -34,6 +43,8 @@ export default function UsersManagementPanel({ token }) {
   const [showCreatePassword, setShowCreatePassword] = useState(false);
   const [showResetPassword, setShowResetPassword] = useState(false);
   const [confirmDeleteId, setConfirmDeleteId] = useState('');
+  const [importPreview, setImportPreview] = useState(null);
+  const [importing, setImporting] = useState(false);
 
   const loadUsers = useCallback(async () => {
     setLoading(true);
@@ -143,6 +154,80 @@ export default function UsersManagementPanel({ token }) {
     }
   }
 
+  function handleDownloadTemplate() {
+    setNotice({ type: '', message: '' });
+    downloadUsersTemplateExcel(journalName);
+    setNotice({
+      type: 'success',
+      message: 'Template Excel (.xlsx) berhasil diunduh. Isi daftar pengguna lalu unggah melalui tombol Impor Excel.'
+    });
+  }
+
+  function handleExportUsers() {
+    setNotice({ type: '', message: '' });
+    downloadUsersExportExcel(users, journalName);
+    setNotice({
+      type: 'success',
+      message: `Data ${users.length} akun pengguna berhasil diekspor ke Excel (.xlsx).`
+    });
+  }
+
+  async function handleSelectExcelFile(file) {
+    if (!file) return;
+    setNotice({ type: '', message: '' });
+    try {
+      const rows = await parseUsersExcelFile(file, users);
+      setImportPreview({ fileName: file.name, rows });
+    } catch (err) {
+      setImportPreview(null);
+      setNotice({ type: 'error', message: err.message || 'Gagal membaca file Excel (.xlsx).' });
+    }
+  }
+
+  async function handleExecuteImport() {
+    if (!importPreview) return;
+    const actionableRows = importPreview.rows.filter(
+      (r) => r.valid && (r.actionType === 'create' || r.actionType === 'update')
+    );
+    if (!actionableRows.length) {
+      setNotice({ type: 'error', message: 'Tidak ada baris valid yang dapat diimpor.' });
+      return;
+    }
+
+    setImporting(true);
+    setNotice({ type: '', message: '' });
+    try {
+      const res = await callGas('adminImportUsers', {
+        token,
+        users: actionableRows.map((r) => ({
+          id: r.id,
+          username: r.username,
+          name: r.name,
+          role: r.role,
+          status: r.status,
+          password: r.password
+        }))
+      });
+      const detailErrors = Array.isArray(res?.errors) && res.errors.length
+        ? ` Catatan: ${res.errors.join(' | ')}`
+        : '';
+      setNotice({
+        type: 'success',
+        message: `${res?.message || 'Impor pengguna berhasil.'}${detailErrors}`
+      });
+      setImportPreview(null);
+      await loadUsers();
+    } catch (err) {
+      setNotice({ type: 'error', message: err.message || 'Gagal mengimpor data pengguna.' });
+    } finally {
+      setImporting(false);
+    }
+  }
+
+  const actionableImportCount = importPreview
+    ? importPreview.rows.filter((r) => r.valid && (r.actionType === 'create' || r.actionType === 'update')).length
+    : 0;
+
   return (
     <motion.div
       initial={{ opacity: 0, y: 10 }}
@@ -251,6 +336,142 @@ export default function UsersManagementPanel({ token }) {
             </button>
           </div>
         </form>
+      </section>
+
+      {/* Ekspor & Impor Excel (.xlsx) */}
+      <section className="rounded-2xl border border-slate-200/90 bg-white/95 p-5 shadow-soft sm:p-6">
+        <div className="flex flex-col justify-between gap-4 md:flex-row md:items-center">
+          <div className="flex items-start gap-3">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-50 text-emerald-700">
+              <FileSpreadsheet className="h-5 w-5" />
+            </div>
+            <div>
+              <h3 className="text-base font-extrabold text-elementar-navy">
+                Template, Ekspor &amp; Impor Excel (.xlsx)
+              </h3>
+              <p className="text-xs text-slate-500">
+                Unduh template Excel, ekspor daftar akun saat ini untuk diedit massal, atau impor kembali file <strong>.xlsx</strong> ke sheet <strong>Akun Pengguna</strong>.
+              </p>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={handleDownloadTemplate}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-extrabold text-elementar-navy shadow-sm transition hover:bg-slate-50"
+            >
+              <FileDown className="h-3.5 w-3.5 text-elementar-blue" />
+              <span>Unduh Template (.xlsx)</span>
+            </button>
+
+            <button
+              type="button"
+              disabled={loading}
+              onClick={handleExportUsers}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2 text-xs font-extrabold text-emerald-800 transition hover:bg-emerald-100 disabled:opacity-60"
+            >
+              <Download className="h-3.5 w-3.5" />
+              <span>Ekspor Data (.xlsx)</span>
+            </button>
+
+            <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-elementar-navy px-3.5 py-2 text-xs font-extrabold text-white shadow-sm transition hover:bg-elementar-navyDark">
+              <UploadCloud className="h-3.5 w-3.5" />
+              <span>Impor Excel (.xlsx)</span>
+              <input
+                type="file"
+                accept=".xlsx"
+                className="hidden"
+                onChange={(e) => {
+                  const file = e.target.files && e.target.files[0];
+                  e.target.value = '';
+                  if (file) handleSelectExcelFile(file);
+                }}
+              />
+            </label>
+          </div>
+        </div>
+
+        {importPreview && (
+          <div className="mt-4 space-y-3 rounded-xl border border-blue-200 bg-blue-50/40 p-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <div className="text-xs font-extrabold text-elementar-navy">
+                  Pratinjau Impor: {importPreview.fileName}
+                </div>
+                <div className="text-[11px] text-slate-600">
+                  Akun baru: <strong>{importPreview.rows.filter((r) => r.valid && r.actionType === 'create').length}</strong>
+                  {' · '}Pembaruan: <strong>{importPreview.rows.filter((r) => r.valid && r.actionType === 'update').length}</strong>
+                  {' · '}Dilewati: <strong>{importPreview.rows.filter((r) => r.actionType === 'skip').length}</strong>
+                  {' · '}Tidak valid: <strong>{importPreview.rows.filter((r) => !r.valid).length}</strong>
+                </div>
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setImportPreview(null)}
+                  className="rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-bold text-slate-600 hover:bg-slate-50"
+                >
+                  Batal
+                </button>
+                <button
+                  type="button"
+                  disabled={importing || actionableImportCount === 0}
+                  onClick={handleExecuteImport}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-elementar-blue to-elementar-teal px-4 py-1.5 text-xs font-extrabold text-white shadow-sm transition disabled:opacity-60"
+                >
+                  <UploadCloud className="h-3.5 w-3.5" />
+                  <span>{importing ? 'Mengimpor...' : `Impor ${actionableImportCount} Akun`}</span>
+                </button>
+              </div>
+            </div>
+
+            <div className="max-h-72 overflow-auto rounded-xl border border-slate-200 bg-white">
+              <table className="w-full min-w-[680px] border-collapse text-left text-[11px]">
+                <thead>
+                  <tr className="bg-slate-50 text-[10px] font-extrabold uppercase tracking-wider text-slate-500">
+                    <th className="border-b border-slate-200 px-3 py-2">Baris</th>
+                    <th className="border-b border-slate-200 px-3 py-2">Username</th>
+                    <th className="border-b border-slate-200 px-3 py-2">Nama Lengkap</th>
+                    <th className="border-b border-slate-200 px-3 py-2">Role</th>
+                    <th className="border-b border-slate-200 px-3 py-2">Status</th>
+                    <th className="border-b border-slate-200 px-3 py-2">Password</th>
+                    <th className="border-b border-slate-200 px-3 py-2">Keterangan</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {importPreview.rows.map((r) => (
+                    <tr key={`${r.rowNumber}-${r.username}`} className={!r.valid ? 'bg-rose-50/50' : ''}>
+                      <td className="px-3 py-2 font-bold text-slate-500">#{r.rowNumber}</td>
+                      <td className="px-3 py-2 font-bold text-elementar-navy">{r.username || '-'}</td>
+                      <td className="px-3 py-2 text-slate-700">{r.name || '-'}</td>
+                      <td className="px-3 py-2 text-slate-700">{r.role}</td>
+                      <td className="px-3 py-2 text-slate-700">{r.status}</td>
+                      <td className="px-3 py-2 text-slate-500">
+                        {r.password ? 'Diatur' : 'Tetap'}
+                      </td>
+                      <td className="px-3 py-2">
+                        <span
+                          className={`inline-block rounded-md px-2 py-0.5 text-[10px] font-extrabold ${
+                            !r.valid
+                              ? 'bg-rose-100 text-rose-800'
+                              : r.actionType === 'create'
+                              ? 'bg-emerald-100 text-emerald-800'
+                              : r.actionType === 'update'
+                              ? 'bg-blue-100 text-blue-800'
+                              : 'bg-slate-100 text-slate-600'
+                          }`}
+                        >
+                          {r.note}
+                        </span>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
       </section>
 
       {/* Modal inline Reset Password */}

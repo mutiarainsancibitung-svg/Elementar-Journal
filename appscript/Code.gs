@@ -158,6 +158,7 @@ function doPost(e) {
     else if (action === 'adminCreateUser') data = adminCreateUser(body.token, body.user);
     else if (action === 'adminUpdateUser') data = adminUpdateUser(body.token, body.userId, body.updates);
     else if (action === 'adminDeleteUser') data = adminDeleteUser(body.token, body.userId);
+    else if (action === 'adminImportUsers') data = adminImportUsers(body.token, body.users);
 
     // Superadmin: Pengaturan Dinamis Template Surat & Folder Drive
     else if (action === 'adminGetSettings') data = adminGetSettings(body.token);
@@ -1747,6 +1748,125 @@ function adminDeleteUser(token, userId) {
     }
   }
   throw new Error('Akun pengguna tidak ditemukan.');
+}
+
+function adminImportUsers(token, usersPayload) {
+  const actor = requireAuth_(token, 'Superadmin');
+  const items = Array.isArray(usersPayload) ? usersPayload : [];
+  if (!items.length) throw new Error('Daftar pengguna impor kosong.');
+  if (items.length > 200) throw new Error('Maksimal 200 akun per proses impor.');
+
+  const sheet = getUsersSheetReady_();
+  const U = getUserColMap_(sheet);
+  const last = sheet.getLastRow();
+  const existingByUsername = {};
+
+  if (last >= CFG.USER_DATA_START_ROW) {
+    const existingRows = sheet.getRange(CFG.USER_DATA_START_ROW, 1, last - CFG.USER_DATA_START_ROW + 1, U.lastCol).getDisplayValues();
+    for (let i = 0; i < existingRows.length; i++) {
+      const uname = String(existingRows[i][U.USERNAME - 1] || '').trim().toLowerCase();
+      if (uname) {
+        existingByUsername[uname] = { rowNumber: CFG.USER_DATA_START_ROW + i, rowValues: existingRows[i] };
+      }
+    }
+  }
+
+  let createdCount = 0;
+  let updatedCount = 0;
+  let skippedCount = 0;
+  const errors = [];
+  const toAppend = [];
+
+  for (let i = 0; i < items.length; i++) {
+    const raw = items[i] || {};
+    const username = String(raw.username || '').trim().toLowerCase();
+    const name = String(raw.name || '').trim();
+    const role = /^superadmin$/i.test(String(raw.role || '')) ? 'Superadmin' : 'Verifikator';
+    const status = /^nonaktif$/i.test(String(raw.status || '')) ? 'Nonaktif' : 'Aktif';
+    const password = String(raw.password || '');
+    const rawId = String(raw.id || '').trim().toUpperCase();
+
+    if (!username) {
+      skippedCount++;
+      continue;
+    }
+    if (username === 'superadmin' || rawId === 'MASTER') {
+      skippedCount++;
+      continue;
+    }
+    if (!/^[a-z0-9._@-]{3,80}$/.test(username)) {
+      errors.push('Baris ' + (i + 1) + ' (' + username + '): Format username tidak valid.');
+      continue;
+    }
+
+    const found = existingByUsername[username];
+    if (found) {
+      if (!found.rowNumber) {
+        errors.push('Baris ' + (i + 1) + ' (' + username + '): Username duplikat dalam file impor.');
+        continue;
+      }
+      if (password && password.length < 8) {
+        errors.push('Baris ' + (i + 1) + ' (' + username + '): Password baru minimal 8 karakter.');
+        continue;
+      }
+      if (name && U.NAME) sheet.getRange(found.rowNumber, U.NAME).setValue(name);
+      if (U.ROLE) sheet.getRange(found.rowNumber, U.ROLE).setValue(role);
+      if (U.STATUS) sheet.getRange(found.rowNumber, U.STATUS).setValue(status);
+      if (password) {
+        const salt = Utilities.getUuid() + Utilities.getUuid();
+        const hash = hashPassword_(password, salt);
+        if (U.SALT) sheet.getRange(found.rowNumber, U.SALT).setValue(salt);
+        if (U.HASH) sheet.getRange(found.rowNumber, U.HASH).setValue(hash);
+      }
+      updatedCount++;
+    } else {
+      if (!name) {
+        errors.push('Baris ' + (i + 1) + ' (' + username + '): Nama lengkap wajib diisi untuk akun baru.');
+        continue;
+      }
+      if (password.length < 8) {
+        errors.push('Baris ' + (i + 1) + ' (' + username + '): Password minimal 8 karakter untuk akun baru.');
+        continue;
+      }
+      const id = 'USR-' + Utilities.getUuid().slice(0, 8).toUpperCase();
+      const salt = Utilities.getUuid() + Utilities.getUuid();
+      const hash = hashPassword_(password, salt);
+      const line = new Array(U.lastCol).fill('');
+      if (U.ID) line[U.ID - 1] = id;
+      if (U.USERNAME) line[U.USERNAME - 1] = username;
+      if (U.NAME) line[U.NAME - 1] = name;
+      if (U.ROLE) line[U.ROLE - 1] = role;
+      if (U.STATUS) line[U.STATUS - 1] = status;
+      if (U.SALT) line[U.SALT - 1] = salt;
+      if (U.HASH) line[U.HASH - 1] = hash;
+      if (U.CREATED_BY) line[U.CREATED_BY - 1] = actor.username || 'superadmin';
+      if (U.LAST_LOGIN) line[U.LAST_LOGIN - 1] = '-';
+      toAppend.push(line);
+      existingByUsername[username] = { rowNumber: 0 };
+      createdCount++;
+    }
+  }
+
+  if (toAppend.length) {
+    const appendStart = Math.max(CFG.USER_DATA_START_ROW, sheet.getLastRow() + 1);
+    sheet.getRange(appendStart, 1, toAppend.length, U.lastCol).setValues(toAppend);
+  }
+
+  const summary = [
+    createdCount + ' akun baru dibuat',
+    updatedCount + ' akun diperbarui',
+    skippedCount ? skippedCount + ' dilewati' : '',
+    errors.length ? errors.length + ' gagal validasi' : ''
+  ].filter(Boolean).join(', ');
+
+  return {
+    success: true,
+    createdCount: createdCount,
+    updatedCount: updatedCount,
+    skippedCount: skippedCount,
+    errors: errors,
+    message: 'Impor Excel selesai: ' + summary + '.'
+  };
 }
 
 /* SUPERADMIN SETTINGS API (DYNAMIC TEMPLATE & FOLDER) */

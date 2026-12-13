@@ -557,7 +557,9 @@ export default function AdminDashboardPage({
               </>
             )}
 
-            {isSuperadmin && activeTab === 'users' && <UsersManagementPanel token={token} />}
+            {isSuperadmin && activeTab === 'users' && (
+              <UsersManagementPanel token={token} journalName={branding?.journalName} />
+            )}
             {isSuperadmin && activeTab === 'settings' && <SystemSettingsPanel token={token} />}
             {isSuperadmin && activeTab === 'branding' && (
               <BrandingSettingsPanel
